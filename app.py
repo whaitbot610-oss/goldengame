@@ -1,10 +1,13 @@
 import os
+import gc
 import glob
 import json
 import sqlite3
 import random
 import threading
 import logging
+import fcntl
+import atexit
 import urllib.request as _urllib_request
 from flask import Flask, render_template, request, jsonify, send_from_directory, make_response
 
@@ -15,9 +18,36 @@ GAMES_DIR = os.getenv("GAMES_DIR", "games")
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 DEFAULT_ADMIN_ID = int(os.getenv("ADMIN_ID", "7255100997"))
 ADMIN_API_KEY = os.getenv("ADMIN_API_KEY", "").strip()
+LOCK_FILE = os.getenv("APP_LOCK_FILE", "/tmp/goldengame_app.lock")
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+# قفل لمنع تشغيل نسختين من app.py في نفس الوقت
+_lock_fd = None
+
+def acquire_single_instance_lock():
+    global _lock_fd
+    try:
+        _lock_fd = open(LOCK_FILE, "w")
+        fcntl.flock(_lock_fd.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _lock_fd.write(str(os.getpid()))
+        _lock_fd.flush()
+        atexit.register(release_single_instance_lock)
+        return True
+    except (IOError, OSError):
+        logger.warning("⚠️ نسخة أخرى من app.py تعمل بالفعل — تم إيقاف تشغيل النسخة المكررة.")
+        return False
+
+def release_single_instance_lock():
+    global _lock_fd
+    if _lock_fd:
+        try:
+            fcntl.flock(_lock_fd.fileno(), fcntl.LOCK_UN)
+            _lock_fd.close()
+        except Exception:
+            pass
+        _lock_fd = None
 
 WHEEL_KEYS = [
     "wheel_prob_luck", "wheel_prob_5", "wheel_prob_10", "wheel_prob_15",
@@ -156,6 +186,35 @@ def init_db():
     conn.close()
 
 init_db()
+
+# ----------------------------------------------------
+# 1.1 تنظيف تلقائي لبيانات النقرات والسجلات المؤقتة (مع إبقاء الرصيد ومعلومات الجوال)
+# ----------------------------------------------------
+def cleanup_user_temp_logs(user_id=None, keep_recent_seconds=300):
+    """
+    يمسح سجلات اللعب والنقرات المؤقتة لتوفير الذاكرة وقاعدة البيانات.
+    لا يمس جدول users (الرصيد، الجوال، اللفات، التحقق) ولا game_settings ولا settings.
+    """
+    try:
+        conn = get_db()
+        cursor = conn.cursor()
+        if user_id:
+            cursor.execute(
+                "DELETE FROM logs WHERE user_id = ? AND (action LIKE 'لعب %' OR action LIKE 'دوران عجلة الحظ%')",
+                (str(user_id),),
+            )
+        else:
+            cursor.execute(
+                "DELETE FROM logs WHERE (action LIKE 'لعب %' OR action LIKE 'دوران عجلة الحظ%') "
+                "AND created_at <= datetime('now', ?)",
+                (f"-{int(keep_recent_seconds)} seconds",),
+            )
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        logger.warning(f"Cleanup logs error: {e}")
+    finally:
+        gc.collect()
 
 # ----------------------------------------------------
 # 2. قراءة مجلد الألعاب ديناميكياً
@@ -322,8 +381,16 @@ def api_games():
     games = load_games()
     return jsonify({"success": True, "games": list(games.values())})
 
+# مسار اختياري يمكن للواجهة الأمامية استدعاؤه عند خروج اللاعب لمسح نقراته فوراً
+@app.route("/api/session/cleanup", methods=["POST"])
+def api_session_cleanup():
+    data = request.json or {}
+    user_id = data.get("user_id") or data.get("telegram_id")
+    cleanup_user_temp_logs(user_id=user_id)
+    return jsonify({"success": True, "message": "تم تنظيف بيانات الجلسة المؤقتة بنجاح"})
+
 # ----------------------------------------------------
-# 5. محرك تشغيل اللعبة (تحكم أدق بالربح والسقوف)
+# 5. محرك تشغيل اللعبة (تحكم أدق بالربح والسقوف + تنظيف تلقائي)
 # ----------------------------------------------------
 @app.route("/api/play", methods=["POST"])
 def play_game():
@@ -419,12 +486,20 @@ def play_game():
     cursor.execute("SELECT balance FROM users WHERE user_id = ?", (user_id,))
     new_balance = float(cursor.fetchone()["balance"] or 0.0)
 
+    # حذف سجلات اللعب السابقة للمستخدم تلقائياً لتجنب امتلاء الذاكرة مع إبقاء آخر حركة فقط مؤقتاً
+    cursor.execute(
+        "DELETE FROM logs WHERE user_id = ? AND action LIKE 'لعب %'",
+        (user_id,),
+    )
     cursor.execute(
         "INSERT INTO logs (user_id, action, amount) VALUES (?, ?, ?)",
         (user_id, f"لعب {game_id} (مضاعف: {multiplier}x)", net_change),
     )
     conn.commit()
     conn.close()
+
+    # تنظيف الذاكرة في الخلفية
+    threading.Thread(target=cleanup_user_temp_logs, kwargs={"keep_recent_seconds": 300}, daemon=True).start()
 
     return jsonify({
         "success": True,
@@ -519,6 +594,11 @@ def spin_wheel():
     new_balance = float(updated_user["balance"] or 0.0)
     new_spins = int(updated_user["free_spins"] or 0)
 
+    # مسح سجلات الدوران القديمة للمستخدم تلقائياً
+    cursor.execute(
+        "DELETE FROM logs WHERE user_id = ? AND action LIKE 'دوران عجلة الحظ%'",
+        (user_id,),
+    )
     cursor.execute(
         "INSERT INTO logs (user_id, action, amount) VALUES (?, ?, ?)",
         (user_id, f"دوران عجلة الحظ (النتيجة: {result})", reward_balance),
@@ -560,6 +640,8 @@ def spin_wheel():
                     f"🎁 النتيجة: {result_text}"
                 )
                 _send_tg_message_sync(ch_target, ch_msg)
+
+        cleanup_user_temp_logs(keep_recent_seconds=300)
 
     threading.Thread(target=_send_wheel_notifications, daemon=True).start()
 
@@ -849,6 +931,7 @@ def api_device_verify():
     return jsonify({"success": True, "verified": True, "next_step": "channels", "channel_notified": sent_channel})
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 5000))
-    debug_mode = os.getenv("FLASK_DEBUG", "0") == "1"
-    app.run(host="0.0.0.0", port=port, debug=debug_mode)
+    if acquire_single_instance_lock():
+        port = int(os.environ.get("PORT", 5000))
+        debug_mode = os.getenv("FLASK_DEBUG", "0") == "1"
+        app.run(host="0.0.0.0", port=port, debug=debug_mode, use_reloader=False)
