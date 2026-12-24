@@ -1,0 +1,1610 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Golden Lera 👑 - Royal Dark Red Edition</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --red-primary: #8b0000;
+            --red-dark: #4a0000;
+            --red-soft: #1a0003;
+            --red-bright: #e60000;
+            --red-glow: rgba(230, 0, 0, 0.6);
+            --gold: #d4af37;
+            --gold-light: #fff3a1;
+            --gold-glow: rgba(212, 175, 55, 0.8);
+            --copper: #b87333;
+            --copper-light: #e68a00;
+            --copper-glow: rgba(184, 115, 51, 0.8);
+            --bg-main: radial-gradient(circle at center, #3a0007 0%, #1a0003 60%, #000000 100%);
+            --card-bg: rgba(20, 0, 5, 0.95);
+            --text-dark: #ffffff;
+            --text-gold: #ffd700;
+            --red-border: #990000;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Cairo', sans-serif;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background: var(--bg-main);
+            color: #ffffff;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        /* --- 1. واجهة الدخول باللون الأسود والأحمر الداكن --- */
+        .splash-screen {
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(circle at center, #4a0000 0%, #1a0003 60%, #000000 100%);
+            z-index: 999;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .splash-box {
+            background: rgba(15, 0, 3, 0.95);
+            border: 2.5px solid var(--red-bright);
+            box-shadow: 0 0 35px var(--red-glow), inset 0 0 15px var(--red-dark);
+            padding: 40px 30px;
+            border-radius: 28px;
+            text-align: center;
+            max-width: 330px;
+            width: 90%;
+            position: relative;
+        }
+
+        .splash-title {
+            font-size: 36px;
+            font-weight: 900;
+            color: var(--gold);
+            text-shadow: 0 0 15px var(--gold-glow);
+            letter-spacing: 1px;
+            margin-bottom: 4px;
+            line-height: 1.1;
+        }
+
+        .splash-subtitle {
+            font-size: 13px;
+            color: var(--red-bright);
+            font-weight: 800;
+            letter-spacing: 2px;
+            margin-bottom: 28px;
+            text-shadow: 0 0 8px var(--red-glow);
+        }
+
+        .loader-container {
+            position: relative;
+            width: 100%;
+            height: 12px;
+            background: #100002;
+            border: 1.5px solid var(--red-primary);
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 0 10px var(--red-glow);
+        }
+
+        .loader-bar {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, var(--red-primary), var(--red-bright), var(--gold));
+            box-shadow: 0 0 12px var(--red-bright);
+            transition: width 0.1s linear;
+        }
+
+        /* --- 2. الشريط العلوي للجائزة والرصيد --- */
+        .jackpot-bar {
+            background: linear-gradient(90deg, #2b0000, #8b0000, #2b0000);
+            border-bottom: 1.5px solid var(--gold);
+            text-align: center;
+            padding: 5px 0;
+            font-size: 13px;
+            font-weight: 900;
+            color: var(--gold-light);
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 12px;
+            background: rgba(15, 0, 3, 0.92);
+            border-bottom: 1.5px solid var(--red-primary);
+            backdrop-filter: blur(15px);
+        }
+
+        .buy-bonus-btn {
+            background: linear-gradient(135deg, var(--red-bright) 0%, var(--red-dark) 100%);
+            border: 1.5px solid var(--gold);
+            color: #fff;
+            padding: 6px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 900;
+            cursor: pointer;
+            box-shadow: 0 0 12px var(--red-glow);
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            transition: transform 0.15s;
+        }
+        .buy-bonus-btn:active { transform: scale(0.92); }
+
+        .logo {
+            text-align: center;
+            font-size: 17px;
+            font-weight: 900;
+            color: var(--gold);
+            text-shadow: 0 0 12px var(--gold-glow);
+            line-height: 1.1;
+        }
+
+        .user-info { display: flex; align-items: center; gap: 6px; }
+
+        .avatar {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--red-bright), var(--gold));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 900;
+            color: #fff;
+            box-shadow: 0 0 10px var(--red-glow);
+        }
+
+        .balance-badge {
+            background: #1a0003;
+            border: 1.5px solid var(--gold);
+            color: #ffffff;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-weight: 900;
+            font-size: 0.85rem;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            box-shadow: 0 2px 8px rgba(212, 175, 55, 0.2);
+        }
+
+        .top-widgets {
+            display: flex;
+            justify-content: space-between;
+            padding: 6px 14px;
+        }
+
+        .mini-badge {
+            border: 1px solid var(--red-primary);
+            border-radius: 12px;
+            padding: 4px 10px;
+            font-size: 10px;
+            background: rgba(20, 0, 5, 0.8);
+            color: var(--gold);
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            cursor: pointer;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+        }
+
+        /* --- 3. إطار البكرات النحاسي والأسود --- */
+        .game-container {
+            position: relative;
+            width: 95%;
+            max-width: 420px;
+            margin: 2px auto 0;
+            perspective: 1200px;
+        }
+
+        .slots-frame {
+            display: flex;
+            flex-direction: row;
+            direction: ltr;
+            background: rgba(10, 0, 2, 0.95);
+            border: 3.5px solid var(--red-primary);
+            box-shadow: 0 8px 30px var(--red-glow), inset 0 0 20px #000000;
+            border-radius: 20px;
+            padding: 6px;
+            position: relative;
+            overflow: visible;
+            height: 252px;
+            touch-action: none;
+            cursor: grab;
+            transform-style: preserve-3d;
+        }
+
+        .reel {
+            flex: 1;
+            height: 240px;
+            background: radial-gradient(circle at center, #260205 0%, #0d0002 100%);
+            border-radius: 10px;
+            overflow: hidden;
+            position: relative;
+            box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.9);
+        }
+
+        .reel:not(:last-child)::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 2px;
+            height: 100%;
+            background: var(--red-dark);
+            z-index: 10;
+        }
+
+        .reel-strip {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            will-change: transform;
+        }
+
+        .reel-strip.spinning {
+            animation: fastSpinSmoothReverse 0.1s linear infinite;
+        }
+
+        @keyframes fastSpinSmoothReverse {
+            0% { transform: translateY(0px); filter: blur(4px); }
+            100% { transform: translateY(-240px); filter: blur(4px); }
+        }
+
+        .reel-strip.decelerate-stop {
+            animation: reelSlowdownAndStop 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        @keyframes reelSlowdownAndStop {
+            0% { transform: translateY(-160px); filter: blur(2px); }
+            60% { transform: translateY(-8px); filter: blur(0px); }
+            80% { transform: translateY(6px); }
+            100% { transform: translateY(0); }
+        }
+
+        .symbol {
+            height: 80px;
+            width: 100%;
+            max-width: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            flex-shrink: 0;
+            padding: 3px;
+            overflow: hidden;
+        }
+
+        .symbol-badge {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            font-size: 42px;
+            background: radial-gradient(circle at 30% 30%, rgba(60, 5, 10, 0.8), rgba(15, 0, 3, 0.95));
+            border: 1.5px solid rgba(212, 175, 55, 0.3);
+            border-radius: 12px;
+            box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.8), 0 2px 5px rgba(0, 0, 0, 0.5);
+            transition: all 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            max-width: 100%;
+            object-fit: contain;
+        }
+
+        .symbol.fruit-watermelon .symbol-badge { filter: drop-shadow(0 0 10px #22c55e); border-color: rgba(34, 197, 94, 0.4); }
+        .symbol.fruit-grape .symbol-badge { filter: drop-shadow(0 0 10px #a855f7); border-color: rgba(168, 85, 247, 0.4); }
+        .symbol.fruit-orange .symbol-badge { filter: drop-shadow(0 0 10px #ff8c00); border-color: rgba(255, 140, 0, 0.4); }
+        .symbol.fruit-cherry .symbol-badge { filter: drop-shadow(0 0 10px #dc2626); border-color: rgba(220, 38, 38, 0.4); }
+        .symbol.fruit-pineapple .symbol-badge { filter: drop-shadow(0 0 10px #eab308); border-color: rgba(234, 179, 8, 0.4); }
+        .symbol.fruit-lemon .symbol-badge { filter: drop-shadow(0 0 10px #facc15); border-color: rgba(250, 204, 21, 0.4); }
+        .symbol.bell .symbol-badge { filter: drop-shadow(0 0 12px #ffdf00); border-color: rgba(255, 223, 0, 0.5); }
+        .symbol.lira-coin .symbol-badge { 
+            border-color: var(--gold);
+            filter: drop-shadow(0 0 14px #ffd700); 
+            animation: liraGlow 1.2s infinite alternate ease-in-out; 
+        }
+
+        @keyframes liraGlow {
+            0% { transform: scale(0.96); box-shadow: inset 0 0 5px var(--gold); }
+            100% { transform: scale(1.05); filter: drop-shadow(0 0 18px #ffd700); box-shadow: inset 0 0 15px var(--gold); }
+        }
+
+        .symbol.seven .symbol-badge {
+            color: var(--gold);
+            text-shadow: 0 0 15px var(--red-bright), 0 0 25px var(--gold);
+            font-weight: 900;
+            font-style: italic;
+            font-size: 48px;
+            border-color: var(--gold);
+        }
+
+        .symbol.jar-rare .symbol-badge {
+            font-size: 44px;
+            border: 2px solid var(--gold);
+            filter: drop-shadow(0 0 15px var(--gold)) drop-shadow(0 0 20px rgba(184, 115, 51, 0.8));
+            background: radial-gradient(circle at 35% 30%, #e68a00 0%, #8b4513 50%, #2b0000 100%);
+            box-shadow: inset 0 4px 8px rgba(255,255,255,0.4), inset 0 -6px 12px rgba(0,0,0,0.9), 0 0 15px var(--gold-glow);
+        }
+
+        .jar-mult-tag {
+            position: absolute;
+            top: 2px;
+            right: 2px;
+            background: linear-gradient(135deg, var(--red-bright), var(--red-dark));
+            color: var(--gold);
+            font-size: 11px;
+            font-weight: 900;
+            padding: 1px 6px;
+            border-radius: 8px;
+            border: 1px solid var(--gold);
+            box-shadow: 0 0 8px var(--red-glow);
+            z-index: 5;
+        }
+
+        .symbol.win-pop-red .symbol-badge {
+            animation: symbolWinRed 0.35s infinite alternate ease-in-out;
+            z-index: 10;
+            border-color: var(--gold);
+            box-shadow: 0 0 20px var(--gold-glow);
+        }
+
+        @keyframes symbolWinRed {
+            0% { transform: scale(1); filter: drop-shadow(0 0 10px var(--red-bright)); }
+            100% { transform: scale(1.18); filter: drop-shadow(0 0 25px var(--gold)) brightness(1.3); }
+        }
+
+        /* --- 4. الوعاء النحاسي الجوكر للتعبئة والانفجار --- */
+        .pot-container {
+            width: 95%;
+            max-width: 420px;
+            margin: 8px auto 4px;
+            background: rgba(15, 0, 3, 0.95);
+            border: 2px solid var(--copper);
+            border-radius: 20px;
+            padding: 10px 16px;
+            box-shadow: 0 0 20px var(--copper-glow), inset 0 0 10px #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        .pot-wrapper {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+            gap: 15px;
+        }
+
+        .pot-title-label {
+            font-size: 12px;
+            font-weight: 900;
+            color: var(--gold-light);
+            text-shadow: 0 0 8px var(--copper-glow);
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 2px;
+        }
+
+        .pot-vessel {
+            position: relative;
+            width: 64px;
+            height: 64px;
+            background: radial-gradient(circle at 35% 25%, #ffd700 0%, #b87333 45%, #4a1f00 90%);
+            border-radius: 45% 45% 50% 50% / 35% 35% 65% 65%;
+            border: 3px solid var(--gold);
+            box-shadow: inset 0 -8px 15px rgba(0,0,0,0.95), inset 0 5px 10px rgba(255,255,255,0.6), 0 0 22px var(--copper-glow);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            flex-shrink: 0;
+            transition: transform 0.2s;
+        }
+
+        .pot-vessel.exploding {
+            animation: jarExplodeAnim 0.8s ease-in-out infinite alternate;
+        }
+
+        @keyframes jarExplodeAnim {
+            0% { transform: scale(1) rotate(0deg); filter: drop-shadow(0 0 15px var(--gold)); }
+            100% { transform: scale(1.25) rotate(10deg); filter: drop-shadow(0 0 35px var(--red-bright)); }
+        }
+
+        .pot-vessel::before {
+            content: '';
+            position: absolute;
+            top: 2px;
+            width: 75%;
+            height: 12px;
+            border-radius: 50%;
+            border: 2px solid var(--gold);
+            background: radial-gradient(circle, #2b0000 0%, #000000 100%);
+            z-index: 3;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.9);
+        }
+
+        .pot-coins-fill {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            background: linear-gradient(0deg, #d4af37 0%, #ffd700 70%, #fff3a1 100%);
+            height: 0%;
+            transition: height 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+            box-shadow: 0 -2px 10px #ffd700;
+            z-index: 1;
+        }
+
+        .pot-icon {
+            position: relative;
+            z-index: 4;
+            font-size: 30px;
+            filter: drop-shadow(0 3px 6px rgba(0,0,0,0.9));
+        }
+
+        .flying-lira-coin {
+            position: fixed;
+            z-index: 9999;
+            pointer-events: none;
+            font-size: 32px;
+            filter: drop-shadow(0 0 15px #ffd700);
+            will-change: transform;
+        }
+
+        .jar-banner {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0);
+            background: linear-gradient(135deg, rgba(139,0,0,0.98), rgba(20,0,5,0.98));
+            border: 3px solid var(--gold);
+            padding: 16px 30px;
+            border-radius: 24px;
+            font-weight: 900;
+            font-size: 22px;
+            color: #ffffff;
+            box-shadow: 0 0 50px var(--red-glow);
+            z-index: 200;
+            pointer-events: none;
+            transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+            text-align: center;
+        }
+        .jar-banner.show { transform: translate(-50%, -50%) scale(1.15); }
+
+        .info-panel {
+            text-align: center;
+            margin: 4px 12px;
+            padding: 8px 16px;
+            background: rgba(15, 0, 3, 0.9);
+            border: 1.5px solid var(--red-primary);
+            border-radius: 18px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(10px);
+        }
+
+        .line-info {
+            color: var(--gold);
+            font-size: 13px;
+            font-weight: 800;
+            min-height: 20px;
+        }
+
+        .win-display {
+            font-size: 24px;
+            font-weight: 900;
+            color: #ffffff;
+        }
+
+        .bets-container {
+            display: flex;
+            justify-content: center;
+            gap: 6px;
+            margin-bottom: 6px;
+            padding: 0 10px;
+        }
+        .bet-chip {
+            padding: 6px 12px;
+            border-radius: 16px;
+            border: 1.5px solid var(--red-primary);
+            background: #1a0003;
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .bet-chip.active {
+            background: var(--red-bright);
+            color: #fff;
+            box-shadow: 0 0 18px var(--red-glow);
+            font-weight: 900;
+            transform: scale(1.08);
+            border-color: var(--gold);
+        }
+
+        .controls {
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            padding: 0 14px;
+            margin-bottom: 6px;
+        }
+        .spin-btn {
+            width: 76px;
+            height: 76px;
+            border-radius: 50%;
+            border: 3.5px solid var(--gold);
+            background: radial-gradient(circle, var(--red-bright) 0%, var(--red-dark) 100%);
+            box-shadow: 0 0 30px var(--red-glow);
+            color: #fff;
+            font-size: 36px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+        }
+        .spin-btn:active { transform: scale(0.9); }
+
+        .sub-btn {
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            border: 1.5px solid var(--red-primary);
+            background: #1a0003;
+            color: var(--gold);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 15px;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+        }
+        .sub-btn.active-sub {
+            background: var(--gold);
+            color: #000;
+            border-color: var(--gold);
+        }
+
+        .history-bar {
+            display: flex;
+            justify-content: space-around;
+            background: rgba(15, 0, 3, 0.95);
+            border-top: 1.5px solid var(--red-dark);
+            border-bottom: 1.5px solid var(--red-dark);
+            padding: 6px 0;
+            font-size: 11px;
+            font-weight: bold;
+            color: #ffffff;
+        }
+
+        .footer-nav {
+            display: flex;
+            justify-content: space-around;
+            background: #0d0002;
+            padding: 8px 0;
+            border-top: 1px solid var(--red-dark);
+        }
+        .nav-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+            font-size: 11px;
+            color: #888;
+            cursor: pointer;
+        }
+        .nav-item.active { color: var(--gold); font-weight: bold; }
+
+        .king-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(10, 0, 2, 0.95);
+            backdrop-filter: blur(15px);
+            z-index: 950;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .king-box {
+            background: radial-gradient(circle, #3a0007 0%, #100003 100%);
+            border: 3px solid var(--gold);
+            border-radius: 28px;
+            padding: 30px 20px;
+            text-align: center;
+            max-width: 340px;
+            width: 100%;
+            box-shadow: 0 0 50px var(--red-glow);
+            animation: zoomKing 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes zoomKing {
+            0% { transform: scale(0.3); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .king-crown { font-size: 65px; margin-bottom: 5px; filter: drop-shadow(0 0 20px var(--gold)); }
+        .king-title { font-size: 28px; font-weight: 900; color: var(--gold); text-shadow: 0 0 10px var(--gold-glow); }
+        .king-mult { font-size: 20px; color: var(--red-bright); font-weight: 900; margin-top: 4px; }
+        .king-amount {
+            font-size: 42px;
+            font-weight: 900;
+            color: #ffffff;
+            margin: 15px 0;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(8px);
+            z-index: 800;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .modal-body {
+            background: #1a0003;
+            border-radius: 22px;
+            border: 2px solid var(--red-primary);
+            padding: 24px;
+            text-align: center;
+            max-width: 340px;
+            width: 100%;
+            box-shadow: 0 10px 30px var(--red-glow);
+            max-height: 85vh;
+            overflow-y: auto;
+            color: #ffffff;
+        }
+        .modal-btn {
+            background: var(--red-bright);
+            color: #fff;
+            border: none;
+            padding: 10px 24px;
+            border-radius: 12px;
+            font-weight: 900;
+            margin-top: 14px;
+            cursor: pointer;
+            box-shadow: 0 4px 12px var(--red-glow);
+        }
+
+        .paytable-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin: 12px 0;
+            text-align: right;
+        }
+
+        .paytable-card {
+            background: #2b0005;
+            border: 1px solid var(--red-dark);
+            border-radius: 12px;
+            padding: 8px 10px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .paytable-card .sym { font-size: 26px; }
+        .paytable-card .desc { font-size: 11px; color: #ddd; line-height: 1.25; }
+
+        .level-menu-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(8px);
+            z-index: 920;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .level-menu-box {
+            background: #1a0003;
+            border: 2.5px solid var(--red-primary);
+            border-radius: 24px;
+            padding: 22px 18px;
+            text-align: center;
+            max-width: 320px;
+            width: 100%;
+            box-shadow: 0 10px 30px var(--red-glow);
+            animation: zoomKing 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .level-btn-group {
+            display: flex;
+            justify-content: space-between;
+            gap: 6px;
+            margin: 18px 0;
+        }
+        .level-btn {
+            flex: 1;
+            padding: 10px 0;
+            background: #2b0005;
+            border: 1.5px solid var(--red-primary);
+            color: #fff;
+            border-radius: 12px;
+            font-weight: 900;
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .level-btn.active {
+            background: var(--red-bright);
+            color: #fff;
+            box-shadow: 0 0 15px var(--red-glow);
+            border-color: var(--gold);
+        }
+
+        @keyframes ultraFastCoinFly {
+            0% {
+                transform: translate(0, 105vh) rotate(0deg) scale(0.6);
+                opacity: 1;
+            }
+            100% {
+                transform: translate(var(--dx), -25vh) rotate(1440deg) scale(1.6);
+                opacity: 1;
+            }
+        }
+
+        .ultra-gold-coin {
+            position: fixed;
+            bottom: 0;
+            z-index: 9999;
+            pointer-events: none;
+            font-size: 42px;
+            filter: drop-shadow(0 0 15px #ffdf00) drop-shadow(0 0 25px var(--red-bright));
+            animation: ultraFastCoinFly var(--duration) linear forwards;
+            will-change: transform;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 1. شاشة الدخول -->
+    <div class="splash-screen" id="splashScreen">
+        <div class="splash-box">
+            <h1 class="splash-title">GOLDEN LERA</h1>
+            <p class="splash-subtitle">ROYAL MASTER 2026</p>
+            <div class="loader-container">
+                <div class="loader-bar" id="loaderBar"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- شريط الجائزة الكبرى الجاك بوت -->
+    <div class="jackpot-bar">
+        <span>🏆 MEGA JACKPOT:</span>
+        <span id="jackpotAmount">124,850.00 NPS</span>
+    </div>
+
+    <!-- 2. الشريط العلوي -->
+    <div class="top-bar">
+        <button class="buy-bonus-btn" onclick="openBonusModal()">🛒 شراء مكافأة</button>
+        <div class="logo">Golden Lera<br><span style="font-size: 10px; color: var(--gold);">Royal Red 2026</span></div>
+        <div class="user-info">
+            <div class="avatar" id="u-avatar">U</div>
+            <div class="balance-badge">
+                <span id="u-balance">0.00</span>
+                <span style="font-size: 9px; color: var(--gold);">NPS</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="top-widgets">
+        <div class="mini-badge" onclick="loadUserData()">
+            <span>🔄 تحديث</span>
+        </div>
+        <div class="mini-badge" style="border-color: var(--gold); color: var(--gold);" onclick="openPaytableModal()">
+            <span>📖 جدول الأرباح</span>
+        </div>
+        <div class="mini-badge" onclick="showModal('مهام البوت', 'أكمل المهام اليومية في البوت واحصل على مكافآت!')">
+            <span>🎁 المهام</span>
+        </div>
+    </div>
+
+    <!-- 3. إطار اللعبة والبكرات -->
+    <div class="game-container">
+        <div class="jar-banner" id="jarBanner"><span id="jarWinRating">👑 مبروك يا ملك 👑</span><br><span id="jarMultText" style="font-size: 28px; color: var(--gold);">10x</span></div>
+        <div class="slots-frame" id="slotsFrame"></div>
+    </div>
+
+    <!-- 4. الوعاء النحاسي لتجميع وانفجار الجرة الجوكر -->
+    <div class="pot-container" id="potContainer">
+        <div class="pot-wrapper">
+            <div class="pot-title-label">
+                <span>🏺 الوعاء النحاسي للعبة</span>
+                <span style="font-size: 10px; color: var(--gold);" id="potRoundsProgress">التقدم: 0 / 100 جولة</span>
+            </div>
+            <div class="pot-vessel" id="potVessel">
+                <div class="pot-coins-fill" id="potCoinsFill"></div>
+                <div class="pot-icon">🏺</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="info-panel">
+        <div class="line-info" id="lineInfo">اختر الرهان واضغط ↻ للبدء</div>
+        <div class="win-display">ربح <span id="winAmount">0.00</span> NPS</div>
+    </div>
+
+    <div class="bets-container" id="betsContainer"></div>
+
+    <div class="controls">
+        <div class="sub-btn" id="menuBtn" onclick="openLevelMenu()" style="font-size:18px; font-weight:900;">☰</div>
+        <div class="sub-btn" id="autoBtn" onclick="toggleAutoSpin()">▶</div>
+        <div class="sub-btn" id="speedBtn" onclick="cycleSpeed()">🐢</div>
+        <button class="spin-btn" id="spinBtn" onclick="handleSpinButton()">↻</button>
+        <div class="sub-btn" onclick="maxBet()" style="font-size: 11px; font-weight: 900;">MAX</div>
+        <div class="sub-btn" onclick="doubleBet()">x2</div>
+    </div>
+
+    <div class="history-bar">
+        <div>🏆 أفضل ربح: <span id="bestWin" style="color: var(--gold);">0.00</span> NPS</div>
+        <div>⏱️ آخر ربح: <span id="lastWin" style="color: var(--red-bright);">0.00</span> NPS</div>
+    </div>
+
+    <div class="footer-nav">
+        <div class="nav-item active">
+            <span>🎰</span>
+            <span>اللعبة</span>
+        </div>
+        <div class="nav-item" onclick="openBonusModal()">
+            <span>🛒</span>
+            <span>المكافآت</span>
+        </div>
+        <div class="nav-item" onclick="openPaytableModal()">
+            <span>📖</span>
+            <span>الأرباح</span>
+        </div>
+        <div class="nav-item" onclick="showModal('حسابي', 'الحساب موصول تلقائياً بـ Telegram WebApp.')">
+            <span>👤</span>
+            <span>حسابي</span>
+        </div>
+    </div>
+
+    <!-- نافذة جدول الأرباح -->
+    <div class="modal" id="paytable-modal">
+        <div class="modal-body">
+            <div style="font-size: 1.2rem; font-weight: 900; color: var(--gold); margin-bottom: 6px;">📖 جدول أرباح الرموز والخطوط</div>
+            <p style="color: #aaa; font-size: 0.78rem; margin-bottom: 10px;">تحتسب الأرباح على خطوط الربح الـ 10 المعروضة من اليسار لليمين:</p>
+            
+            <div class="paytable-grid">
+                <div class="paytable-card">
+                    <div class="sym">🍊/🍒/🍍/🍋</div>
+                    <div class="desc"><b>الفواكه العادية</b><br>3x = 1x | 4x = 2x | 5x = 10x</div>
+                </div>
+                <div class="paytable-card">
+                    <div class="sym">🍉/🍇</div>
+                    <div class="desc"><b>البطيخ والعنب</b><br>3x = 3x | 4x = 5x | 5x = 15x</div>
+                </div>
+                <div class="paytable-card">
+                    <div class="sym">🔔</div>
+                    <div class="desc"><b>الأجراس</b><br>3x = 2x | 4x = 5x | 5x = 12x</div>
+                </div>
+                <div class="paytable-card">
+                    <div class="sym">7️⃣</div>
+                    <div class="desc"><b>السبعات الملكية</b><br>2x = 1x | 3x = 4x | 4x = 12x | 5x = 500x!</div>
+                </div>
+            </div>
+
+            <div style="background: #2b0005; border: 1px solid var(--red-primary); border-radius: 12px; padding: 8px; font-size: 11px; color: var(--gold); text-align: right; margin-top: 6px;">
+                🏺 <b>الجرة الجوكر (Wild):</b> تعمل كمكمل أوتوماتيكي لأي رمز ناقص على خطوط الربح. وتتفجر الجرة أوتوماتيكياً كل 75 إلى 500 جولة لكل لاعب لتمنح أرباحاً استثنائية!
+            </div>
+
+            <button class="modal-btn" onclick="closePaytableModal()">فهمت 🚀</button>
+        </div>
+    </div>
+
+    <!-- نافذة مستويات الرهان -->
+    <div class="level-menu-modal" id="levelMenuModal">
+        <div class="level-menu-box">
+            <div style="font-size: 1.2rem; font-weight: 900; color: var(--gold); margin-bottom: 4px;">🎚️ حدد مستوى الرهان</div>
+            <div style="font-size: 0.8rem; color: #888;">اختر المستويات لتغيير قيم الرهان</div>
+            <div class="level-btn-group">
+                <button class="level-btn active" onclick="selectBetLevel(1)">1</button>
+                <button class="level-btn" onclick="selectBetLevel(2)">2</button>
+                <button class="level-btn" onclick="selectBetLevel(3)">3</button>
+                <button class="level-btn" onclick="selectBetLevel(4)">4</button>
+                <button class="level-btn" onclick="selectBetLevel(5)">5</button>
+            </div>
+            <button class="modal-btn" style="width: 100%;" onclick="closeLevelMenu()">تم</button>
+        </div>
+    </div>
+
+    <!-- نافذة احتفال الربح الكبير -->
+    <div class="king-modal" id="kingModal">
+        <div class="king-box">
+            <div class="king-crown">👑</div>
+            <div class="king-title">مبروك يا ملك</div>
+            <div class="king-mult" id="kingMultText">مضاعف 10x! 🔥</div>
+            <div class="king-amount" id="kingWinCounter">0.00 NPS</div>
+            <button class="modal-btn" onclick="closeKingModal()">استلام الأرباح 🪙</button>
+        </div>
+    </div>
+
+    <!-- نافذة الرسائل العامة -->
+    <div class="modal" id="msg-modal">
+        <div class="modal-body">
+            <div id="modal-status" style="font-size: 1.15rem; font-weight: 900; color: var(--gold); margin-bottom: 8px;">تنبيه</div>
+            <p id="modal-desc" style="color: #ccc; font-size: 0.95rem; line-height: 1.5;"></p>
+            <button class="modal-btn" onclick="closeModal()">استمرار 🚀</button>
+        </div>
+    </div>
+
+    <script>
+        const GAME_ID = "golden_lera";
+
+        /* خطوط الربح الـ 10 المعروضة (5 Columns x 3 Rows) */
+        const PAYLINES = [
+            [[0,0], [0,1], [0,2], [0,3], [0,4]], // Line 1: الصف العلوي
+            [[1,0], [1,1], [1,2], [1,3], [1,4]], // Line 2: الصف الأوسط
+            [[2,0], [2,1], [2,2], [2,3], [2,4]], // Line 3: الصف السفلي
+            [[0,0], [1,1], [2,2], [1,3], [0,4]], // Line 4: سبعة (V)
+            [[2,0], [1,1], [0,2], [1,3], [2,4]], // Line 5: ثمانية (Inverted V)
+            [[0,0], [0,1], [1,2], [2,3], [2,4]], // Line 6: درجات نازلة
+            [[2,0], [2,1], [1,2], [0,3], [0,4]], // Line 7: درجات طالعة
+            [[1,0], [0,1], [0,2], [0,3], [1,4]], // Line 8: قوس أعلى
+            [[1,0], [2,1], [2,2], [2,3], [1,4]], // Line 9: قوس أسفل
+            [[0,0], [1,1], [1,2], [1,3], [0,4]]  // Line 10: زاوية علوية
+        ];
+
+        /* قيم الرموز للرسم البياني */
+        const ALL_FRUITS = ['🍊', '🍒', '🍍', '🍋', '🍉', '🍇', '🔔', '7'];
+
+        const tg = window.Telegram?.WebApp;
+        if (tg) { tg.expand(); tg.ready(); }
+
+        function getUserId() {
+            return String(tg?.initDataUnsafe?.user?.id || localStorage.getItem('gl_user_id') || "123456789");
+        }
+
+        let audioCtx = null;
+        function initAudio() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        function dismissSplashScreen() {
+            const splash = document.getElementById('splashScreen');
+            if (splash && splash.style.display !== 'none') {
+                splash.style.transition = 'opacity 0.6s ease';
+                splash.style.opacity = '0';
+                setTimeout(() => { splash.style.display = 'none'; }, 600);
+            }
+        }
+
+        const splashWaitTime = 2000; 
+        let loadProgress = 0;
+        const loaderInterval = setInterval(() => {
+            loadProgress += 5;
+            const loaderBar = document.getElementById('loaderBar');
+            if (loaderBar) loaderBar.style.width = loadProgress + '%';
+            if (loadProgress >= 100) {
+                clearInterval(loaderInterval);
+                dismissSplashScreen();
+                initAudio();
+            }
+        }, splashWaitTime / 20);
+
+        /* --- الجاك بوت --- */
+        let jackpotVal = parseFloat(localStorage.getItem('gl_jackpot_val')) || 124850.00;
+        function updateJackpotDisplay() {
+            const el = document.getElementById('jackpotAmount');
+            if (el) el.innerText = jackpotVal.toLocaleString('en-US', { minimumFractionDigits: 2 }) + " NPS";
+        }
+        updateJackpotDisplay();
+        setInterval(() => {
+            jackpotVal += (Math.random() * 0.35 + 0.10);
+            localStorage.setItem('gl_jackpot_val', jackpotVal);
+            updateJackpotDisplay();
+        }, 10000);
+
+        /* ====================================================
+           تحديد سعة امتلاء وانفجار الجرة تلقائياً (75 - 500 جولة)
+           ==================================================== */
+        function initRandomJarExplosionCapacity() {
+            // توليد سعة جولة جديدة بين 75 و 500 جولة لكل لاعب عند كل دخول
+            let capacity = Math.floor(Math.random() * (500 - 75 + 1)) + 75;
+            sessionStorage.setItem('gl_jar_target_rounds', capacity);
+            return capacity;
+        }
+
+        let jarTargetRounds = parseInt(sessionStorage.getItem('gl_jar_target_rounds')) || initRandomJarExplosionCapacity();
+        let currentJarRounds = parseInt(localStorage.getItem('gl_jar_current_rounds')) || 0;
+
+        function updatePotUI() {
+            let percent = Math.min(Math.floor((currentJarRounds / jarTargetRounds) * 100), 100);
+            const fillEl = document.getElementById('potCoinsFill');
+            if (fillEl) fillEl.style.height = percent + '%';
+            
+            const progressEl = document.getElementById('potRoundsProgress');
+            if (progressEl) {
+                progressEl.innerText = `التقدم: ${currentJarRounds} / ${jarTargetRounds} جولة`;
+            }
+        }
+        updatePotUI();
+
+        const betLevels = {
+            1: [3, 6, 9, 15, 50],
+            2: [60, 70, 80, 90, 100],
+            3: [110, 130, 150, 180, 200],
+            4: [250, 300, 350, 400, 500],
+            5: [600, 700, 800, 900, 1000]
+        };
+
+        let currentLevel = 1;
+        let currentBet = 3;
+        let isSpinning = false;
+        let forceStopRequested = false;
+        let currentBalance = parseFloat(localStorage.getItem('gl_balance')) || 0.00;
+        let autoSpinActive = false;
+        let speedLevel = 1;
+        let autoInterval = null;
+
+        const reelsCount = 5;
+        const reelStrips = [];
+        const slotsFrame = document.getElementById('slotsFrame');
+
+        /* --- أصوات اللعبة --- */
+        function playProSound(type) {
+            initAudio();
+            if (!audioCtx) return;
+            let now = audioCtx.currentTime;
+
+            if (type === 'click') {
+                let osc = audioCtx.createOscillator();
+                let gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(900, now);
+                osc.frequency.exponentialRampToValueAtTime(450, now + 0.035);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.start(now); osc.stop(now + 0.035);
+            } else if (type === 'spin_tick') {
+                let osc = audioCtx.createOscillator();
+                let gain = audioCtx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(320, now);
+                osc.frequency.exponentialRampToValueAtTime(110, now + 0.02);
+                gain.gain.setValueAtTime(0.03, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.02);
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.start(now); osc.stop(now + 0.02);
+            } else if (type === 'reel_stop') {
+                let osc = audioCtx.createOscillator();
+                let gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(200, now);
+                osc.frequency.exponentialRampToValueAtTime(50, now + 0.08);
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.start(now); osc.stop(now + 0.08);
+            } else if (type === 'win_sound') {
+                let notes = [523.25, 659.25, 783.99, 1046.50];
+                notes.forEach((freq, i) => {
+                    let osc = audioCtx.createOscillator();
+                    let gain = audioCtx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now + (i * 0.04));
+                    gain.gain.setValueAtTime(0.2, now + (i * 0.04));
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + (i * 0.04) + 0.25);
+                    osc.connect(gain); gain.connect(audioCtx.destination);
+                    osc.start(now + (i * 0.04)); osc.stop(now + (i * 0.04) + 0.25);
+                });
+            }
+        }
+
+        /* --- تحميل بيانات المستخدم من app.py --- */
+        async function loadUserData() {
+            let userId = getUserId();
+            let name = tg?.initDataUnsafe?.user?.first_name || "اللاعب";
+            document.getElementById('u-avatar').innerText = name[0].toUpperCase();
+
+            try {
+                let response = await fetch(`/api/user/get?user_id=${userId}`);
+                if (response.ok) {
+                    let data = await response.json();
+                    if (data.success) {
+                        currentBalance = parseFloat(data.balance);
+                        localStorage.setItem('gl_balance', currentBalance);
+                        document.getElementById('u-balance').innerText = currentBalance.toFixed(2);
+                    }
+                }
+            } catch (e) {
+                document.getElementById('u-balance').innerText = currentBalance.toFixed(2);
+            }
+        }
+        loadUserData();
+
+        function createSymbolNode(symObj) {
+            const div = document.createElement('div');
+            div.className = 'symbol';
+            const badge = document.createElement('div');
+            badge.className = 'symbol-badge';
+
+            if (symObj.sym === '🍉') { div.classList.add('fruit-watermelon'); badge.innerText = '🍉'; }
+            else if (symObj.sym === '🍇') { div.classList.add('fruit-grape'); badge.innerText = '🍇'; }
+            else if (symObj.sym === '🍊') { div.classList.add('fruit-orange'); badge.innerText = '🍊'; }
+            else if (symObj.sym === '🍒') { div.classList.add('fruit-cherry'); badge.innerText = '🍒'; }
+            else if (symObj.sym === '🍍') { div.classList.add('fruit-pineapple'); badge.innerText = '🍍'; }
+            else if (symObj.sym === '🍋') { div.classList.add('fruit-lemon'); badge.innerText = '🍋'; }
+            else if (symObj.sym === '🔔') { div.classList.add('bell'); badge.innerText = '🔔'; }
+            else if (symObj.sym === '🪙') { div.classList.add('lira-coin'); badge.innerText = '🪙'; }
+            else if (symObj.sym === '7') { div.classList.add('seven'); badge.innerText = '7'; }
+            else if (symObj.sym === '🏺') {
+                div.classList.add('jar-rare');
+                badge.innerText = '🏺';
+                if (symObj.mult > 1) {
+                    const multTag = document.createElement('div');
+                    multTag.className = 'jar-mult-tag';
+                    multTag.innerText = `${symObj.mult}x`;
+                    div.appendChild(multTag);
+                }
+            } else {
+                badge.innerText = symObj.sym;
+            }
+
+            div.appendChild(badge);
+            return div;
+        }
+
+        function populateStrip(strip, symbolsArray) {
+            strip.innerHTML = '';
+            symbolsArray.forEach(symObj => {
+                strip.appendChild(createSymbolNode(symObj));
+            });
+        }
+
+        function generateRandomSymbols(count) {
+            const list = ['🍊', '🍒', '🍍', '🍋', '🍉', '🍇', '🔔'];
+            let res = [];
+            for (let i = 0; i < count; i++) {
+                res.push({ sym: list[Math.floor(Math.random() * list.length)], mult: 1 });
+            }
+            return res;
+        }
+
+        for (let i = 0; i < reelsCount; i++) {
+            const reel = document.createElement('div');
+            reel.className = 'reel';
+            const reelStrip = document.createElement('div');
+            reelStrip.className = 'reel-strip';
+            reel.appendChild(reelStrip);
+            slotsFrame.appendChild(reel);
+            reelStrips.push(reelStrip);
+            populateStrip(reelStrip, generateRandomSymbols(6));
+        }
+
+        /* --- تحريك ليرات الجوكر --- */
+        function animateLiraToPot(startElement) {
+            if (!startElement) return;
+            const rect = startElement.getBoundingClientRect();
+            const potRect = document.getElementById('potVessel').getBoundingClientRect();
+            const coin = document.createElement('div');
+            coin.className = 'flying-lira-coin';
+            coin.innerText = '🪙';
+            
+            const startX = rect.left + rect.width / 2;
+            const startY = rect.top + rect.height / 2;
+            const deltaX = (potRect.left + potRect.width / 2) - startX;
+            const deltaY = (potRect.top + potRect.height / 2) - startY;
+
+            coin.style.left = startX + 'px';
+            coin.style.top = startY + 'px';
+            document.body.appendChild(coin);
+
+            coin.animate([
+                { transform: 'translate(0, 0) scale(1) rotate(0deg)', opacity: 1 },
+                { transform: `translate(${deltaX * 0.5}px, ${deltaY - 60}px) scale(1.4) rotate(360deg)`, opacity: 1 },
+                { transform: `translate(${deltaX}px, ${deltaY}px) scale(0.4) rotate(720deg)`, opacity: 0.8 }
+            ], {
+                duration: 700,
+                easing: 'cubic-bezier(0.18, 0.89, 0.32, 1.28)'
+            }).onfinish = () => {
+                coin.remove();
+            };
+        }
+
+        /* ====================================================
+           توليد الشبكة البصرية مع فحص محاكاة الجرة الجوكر (Wild)
+           ==================================================== */
+        function buildGridVisuals(multiplier, jarExploded) {
+            let grid = Array(5).fill(null).map(() => []);
+            let winCoords = [];
+
+            if (multiplier <= 0 && !jarExploded) {
+                // حالة الخسارة العادية
+                for (let c = 0; c < 5; c++) {
+                    for (let r = 0; r < 3; r++) {
+                        let symIndex = (c * 3 + r * 2 + Math.floor(Math.random() * 3)) % ALL_FRUITS.length;
+                        grid[c][r] = { sym: ALL_FRUITS[symIndex], mult: 1 };
+                    }
+                }
+                return { grid, winCoords };
+            }
+
+            // اختيار خط رابح ومصفوفة الفواكه
+            let chosenLine = PAYLINES[Math.floor(Math.random() * PAYLINES.length)];
+            let winSymbol = ALL_FRUITS[Math.floor(Math.random() * ALL_FRUITS.length)];
+            let matchLength = multiplier >= 10 ? 5 : (multiplier >= 5 ? 4 : 3);
+
+            // إملاء باقي البكرات عشوائياً
+            for (let c = 0; c < 5; c++) {
+                for (let r = 0; r < 3; r++) {
+                    grid[c][r] = { sym: ALL_FRUITS[(c + r + 2) % ALL_FRUITS.length], mult: 1 };
+                }
+            }
+
+            // تطبيق خط الربح مع إضافة الجرة كمكمل للرموز (Wild)
+            for (let i = 0; i < matchLength; i++) {
+                let [r, c] = chosenLine[i];
+                // جعل الجرة تظهر في المنتصف أو بجانب خط ثنائي لتكمل التركيبة
+                if (i === 1 || i === 2) {
+                    grid[c][r] = { sym: '🏺', mult: 1 }; // الجرة الجوكر المكمله
+                } else {
+                    grid[c][r] = { sym: winSymbol, mult: 1 };
+                }
+                winCoords.push([r, c]);
+            }
+
+            return { grid, winCoords };
+        }
+
+        /* ====================================================
+           عملية التدوير والربط مع backend السيرفر (/api/play)
+           ==================================================== */
+        async function startSpin() {
+            if (isSpinning) return;
+            clearShineEffects();
+            hideJarBanner();
+
+            if (currentBalance < currentBet) {
+                showModal("❌ رصيد غير كافٍ", "يرجى شحن حسابك للبدء باللعب!");
+                if (autoSpinActive) toggleAutoSpin();
+                return;
+            }
+
+            isSpinning = true;
+            forceStopRequested = false;
+
+            document.getElementById('spinBtn').innerText = '⏹️';
+            document.getElementById('lineInfo').innerText = 'جاري الاتصال بالسيرفر والتدوير...';
+
+            let spinSoundInterval = setInterval(() => {
+                if (isSpinning) playProSound('spin_tick');
+            }, 55);
+
+            reelStrips.forEach((strip) => {
+                populateStrip(strip, generateRandomSymbols(9));
+                strip.classList.add('spinning');
+            });
+
+            // 1. استدعاء API السيرفر الرئيسي للخصم وحساب الخوارزمية
+            let serverResult = null;
+            try {
+                let response = await fetch('/api/play', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        user_id: getUserId(),
+                        game_id: GAME_ID,
+                        bet_amount: currentBet
+                    })
+                });
+
+                let data = await response.json();
+                if (data.success) {
+                    serverResult = data;
+                } else {
+                    alert(data.message || "حدث خطأ في العملية");
+                    isSpinning = false;
+                    clearInterval(spinSoundInterval);
+                    document.getElementById('spinBtn').innerText = '↻';
+                    return;
+                }
+            } catch (e) {
+                // في حالة انقطاع الاتصال بالسيرفر
+                showModal("❌ خطأ بالاتصال", "تعذر الاتصال بالسيرفر الرئيسي.");
+                isSpinning = false;
+                clearInterval(spinSoundInterval);
+                document.getElementById('spinBtn').innerText = '↻';
+                return;
+            }
+
+            // 2. معالجة تقدم وانفجار الجرة
+            currentJarRounds++;
+            let jarExploded = false;
+            if (currentJarRounds >= jarTargetRounds) {
+                jarExploded = true;
+                currentJarRounds = 0;
+                jarTargetRounds = initRandomJarExplosionCapacity(); // إعادة تعيين سعة جولات جديدة عشوائية
+            }
+            localStorage.setItem('gl_jar_current_rounds', currentJarRounds);
+            updatePotUI();
+
+            // 3. تحديث الرصيد الحقيقي القادم من قاعدة البيانات
+            currentBalance = serverResult.new_balance;
+            localStorage.setItem('gl_balance', currentBalance);
+            document.getElementById('u-balance').innerText = currentBalance.toFixed(2);
+
+            let multiplier = serverResult.multiplier;
+            let winAmount = serverResult.win_amount;
+
+            // 4. بناء شبكة البكرات المرئية المتطابقة مع نتيجة السيرفر
+            let visualOutcome = buildGridVisuals(multiplier, jarExploded);
+
+            let initialDelay = speedLevel === 1 ? 300 : (speedLevel === 2 ? 150 : 50);
+            let staggerStep = speedLevel === 1 ? 200 : (speedLevel === 2 ? 100 : 40);
+
+            for (let step = 0; step < reelsCount; step++) {
+                let currentWait = forceStopRequested ? (step * 20) : (initialDelay + step * staggerStep);
+                await new Promise(resolve => setTimeout(resolve, currentWait));
+
+                let strip = reelStrips[step];
+                strip.classList.remove('spinning');
+                populateStrip(strip, visualOutcome.grid[step]);
+
+                strip.classList.add('decelerate-stop');
+                setTimeout(() => strip.classList.remove('decelerate-stop'), 350);
+
+                visualOutcome.grid[step].forEach((s, rowIdx) => {
+                    if (s && (s.sym === '🪙' || s.sym === '🏺') && strip.children[rowIdx]) {
+                        animateLiraToPot(strip.children[rowIdx]);
+                    }
+                });
+
+                playProSound('reel_stop');
+            }
+
+            clearInterval(spinSoundInterval);
+            document.getElementById('winAmount').innerText = winAmount.toFixed(2);
+
+            // 5. في حالة انفجار الجرة
+            if (jarExploded) {
+                const potVessel = document.getElementById('potVessel');
+                potVessel.classList.add('exploding');
+                setTimeout(() => potVessel.classList.remove('exploding'), 2500);
+                triggerUltraFastGoldShower(40);
+                showModal("💥 انفجار الجرة الكبرى 🏺", `تمت التعبئة وانفجرت الجرة المكملة للرموز بنجاح!`);
+            }
+
+            // 6. الاحتفال وتنسيق الفوز
+            if (winAmount > 0) {
+                document.getElementById('lineInfo').innerText = `مبروك! الربح: ${winAmount.toFixed(2)} NPS`;
+                document.getElementById('lastWin').innerText = winAmount.toFixed(2);
+
+                let best = parseFloat(document.getElementById('bestWin').innerText);
+                if (winAmount > best) document.getElementById('bestWin').innerText = winAmount.toFixed(2);
+
+                applyShineToWinners(visualOutcome.winCoords || []);
+                triggerUltraFastGoldShower(20);
+
+                if (multiplier >= 5) {
+                    showKingWinModal(winAmount, multiplier);
+                } else {
+                    playProSound('win_sound');
+                }
+            } else {
+                document.getElementById('lineInfo').innerText = 'حظ أوفر في المحاولة القادمة';
+            }
+
+            isSpinning = false;
+            forceStopRequested = false;
+            document.getElementById('spinBtn').innerText = '↻';
+        }
+
+        function handleSpinButton() {
+            initAudio();
+            if (isSpinning) forceStopRequested = true;
+            else startSpin();
+        }
+
+        function openLevelMenu() {
+            if (isSpinning) return;
+            playProSound('click');
+            document.getElementById('levelMenuModal').style.display = 'flex';
+        }
+
+        function closeLevelMenu() {
+            playProSound('click');
+            document.getElementById('levelMenuModal').style.display = 'none';
+        }
+
+        function selectBetLevel(lvl) {
+            playProSound('click');
+            currentLevel = lvl;
+            let bets = betLevels[lvl];
+            currentBet = bets[0];
+
+            document.querySelectorAll('.level-btn').forEach((btn, idx) => {
+                btn.classList.toggle('active', (idx + 1) === lvl);
+            });
+
+            renderBetChips();
+            closeLevelMenu();
+        }
+
+        function renderBetChips() {
+            const container = document.getElementById('betsContainer');
+            container.innerHTML = '';
+            let bets = betLevels[currentLevel];
+            
+            bets.forEach((b) => {
+                const chip = document.createElement('div');
+                chip.className = 'bet-chip' + (b === currentBet ? ' active' : '');
+                chip.innerText = b + ' NPS';
+                chip.onclick = function() { setBet(b, this); };
+                container.appendChild(chip);
+            });
+        }
+        renderBetChips();
+
+        function setBet(amount, el) {
+            if (isSpinning) return;
+            playProSound('click');
+            currentBet = amount;
+            document.querySelectorAll('.bet-chip').forEach(b => b.classList.remove('active'));
+            if(el) el.classList.add('active');
+        }
+
+        function maxBet() {
+            if (isSpinning) return;
+            playProSound('click');
+            currentLevel = 5;
+            let bets = betLevels[5];
+            currentBet = bets[bets.length - 1];
+            renderBetChips();
+        }
+
+        function doubleBet() {
+            if (isSpinning) return;
+            playProSound('click');
+            let bets = betLevels[currentLevel];
+            let idx = bets.indexOf(currentBet);
+            currentBet = (idx < bets.length - 1) ? bets[idx + 1] : bets[0];
+            renderBetChips();
+        }
+
+        function toggleAutoSpin() {
+            playProSound('click');
+            autoSpinActive = !autoSpinActive;
+            let btn = document.getElementById('autoBtn');
+            if (autoSpinActive) {
+                btn.classList.add('active-sub');
+                startSpin();
+                autoInterval = setInterval(() => {
+                    if (!isSpinning) startSpin();
+                }, 1500);
+            } else {
+                btn.classList.remove('active-sub');
+                clearInterval(autoInterval);
+            }
+        }
+
+        function cycleSpeed() {
+            playProSound('click');
+            speedLevel = (speedLevel % 3) + 1;
+            let btn = document.getElementById('speedBtn');
+            btn.innerText = speedLevel === 1 ? '🐢' : (speedLevel === 2 ? '🚀' : '⚡');
+        }
+
+        function triggerUltraFastGoldShower(count) {
+            for (let i = 0; i < count; i++) {
+                setTimeout(() => {
+                    const coin = document.createElement('div');
+                    coin.className = 'ultra-gold-coin';
+                    coin.innerText = '🪙';
+                    const startX = Math.random() * 92 + 4;
+                    const dx = (Math.random() - 0.5) * 260 + 'px';
+                    const duration = (0.25 + Math.random() * 0.25) + 's';
+
+                    coin.style.left = startX + 'vw';
+                    coin.style.setProperty('--dx', dx);
+                    coin.style.setProperty('--duration', duration);
+                    document.body.appendChild(coin);
+                    setTimeout(() => { coin.remove(); }, 600);
+                }, i * 15);
+            }
+
+            if (typeof confetti !== 'undefined') {
+                confetti({
+                    particleCount: count,
+                    spread: 120,
+                    startVelocity: 80,
+                    colors: ['#8b0000', '#ffd700', '#ffffff', '#e60000']
+                });
+            }
+        }
+
+        function showKingWinModal(winAmount, multiplier) {
+            document.getElementById('kingMultText').innerText = `مضاعف ${multiplier.toFixed(1)}x! 🔥`;
+            let modal = document.getElementById('kingModal');
+            modal.style.display = 'flex';
+            document.getElementById('kingWinCounter').innerText = winAmount.toFixed(2) + " NPS";
+        }
+
+        function closeKingModal() {
+            document.getElementById('kingModal').style.display = 'none';
+        }
+
+        function hideJarBanner() {
+            document.getElementById('jarBanner').classList.remove('show');
+        }
+
+        function applyShineToWinners(coords) {
+            coords.forEach(([r, c]) => {
+                let reelStrip = reelStrips[c];
+                if (reelStrip && reelStrip.children[r]) {
+                    reelStrip.children[r].classList.add('win-pop-red');
+                }
+            });
+        }
+
+        function clearShineEffects() {
+            document.querySelectorAll('.symbol').forEach(s => {
+                s.classList.remove('win-pop-red');
+            });
+        }
+
+        function openBonusModal() {
+            showModal("🛒 شراء المكافأة", "مكافآت الجرات متاحة أثناء اللعب التلقائي!");
+        }
+
+        function openPaytableModal() {
+            playProSound('click');
+            document.getElementById('paytable-modal').style.display = 'flex';
+        }
+
+        function closePaytableModal() {
+            playProSound('click');
+            document.getElementById('paytable-modal').style.display = 'none';
+        }
+
+        function showModal(title, desc) {
+            document.getElementById('modal-status').innerText = title;
+            document.getElementById('modal-desc').innerText = desc;
+            document.getElementById('msg-modal').style.display = 'flex';
+        }
+
+        function closeModal() {
+            document.getElementById('msg-modal').style.display = 'none';
+        }
+    </script>
+</body>
+</html>
