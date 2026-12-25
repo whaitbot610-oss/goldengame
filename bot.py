@@ -798,6 +798,7 @@ def init_db():
         ('welcome_bonus_enabled', '1'),
         ('referral_reward', '50'),
         ('referral_reward_enabled', '0'),
+        ('referral_enabled', '0'),
         ('referral_spin_enabled', '1'),
         ('active_ref_profit_percent', '10'),
         ('active_ref_dist_days', '5'),
@@ -810,6 +811,7 @@ def init_db():
         ('withdraw_channel_id', ''),
         ('entry_channel_id', ''),
         ('ref_channel_id', ''),
+        ('referral_channel_id', ''),
         ('bonus_channel_id', ''),
         ('device_channel_id', '@mobailegoldn'),
         ('wheel_channel_id', ''),
@@ -1116,12 +1118,14 @@ async def notify_wheel_result_to_channel(bot, user_id: int, result_text: str):
         u = get_user(user_id)
         full_name = (u.get("full_name") or "لاعب") if u else "لاعب"
         spins_left = int(u.get("free_spins", 0)) if u else 0
+        bal_now = float(u.get("balance", 0.0)) if u else 0.0
         ch_msg = (
             f"🎡 **إشعار نتيجة عجلة الحظ:**\n"
             f"✨ ─────────────────── ✨\n"
             f"👤 **اسم المستخدم:** {full_name}\n"
             f"🆔 **ايدي الحساب:** `{user_id}`\n"
             f"🎁 **نتيجة العجلة:** {result_text}\n"
+            f"💰 **الرصيد بعد العجلة:** `{bal_now:,.2f}` NPS\n"
             f"🔄 **اللفات المتبقية:** `{spins_left}` لفة\n"
             f"✨ ─────────────────── ✨"
         )
@@ -1132,13 +1136,13 @@ async def notify_wheel_result_to_channel(bot, user_id: int, result_text: str):
 async def notify_wheel_win(bot, user_id: int, win_amount: float):
     """إرسال إشعار للعميل داخل البوت عند لف العجلة والربح بالمبلغ فقط، وإرساله لقناة إشعارات العجلة."""
     try:
+        u = get_user(user_id)
+        bal_now = float(u.get("balance", 0.0)) if u else 0.0
         await bot.send_message(
             chat_id=user_id,
             text=(
-                f"🎉 **مبروك! ربحت في عجلة الحظ!** 🎡\n"
-                f"✨ ─────────────────── ✨\n"
-                f"🎁 **مبلغ الربح:** `{win_amount:,.2f}` NPS\n"
-                f"✨ ─────────────────── ✨"
+                f"🎉 **مبروك ربحت من العجلة مبلغ `{win_amount:,.2f}` NPS**\n"
+                f"💰 **رصيدك الان `{bal_now:,.2f}` NPS**"
             ),
             parse_mode="Markdown"
         )
@@ -1668,6 +1672,14 @@ async def process_referral_on_join(user_id: int, invited_name: str, context: Con
         ref_spin_enabled = get_setting("referral_spin_enabled", "1") == "1"
         spin_inc = 1 if ref_spin_enabled else 0
 
+        # عند تفعيل ربح الإحالة (referral_reward_enabled أو referral_enabled) ينضاف رصيد فعلي للمُحيل مباشرة عند إتمام الخطوات مثل اللفة
+        ref_reward_enabled = (get_setting("referral_reward_enabled", "0") == "1") or (get_setting("referral_enabled", "0") == "1")
+        try:
+            ref_reward_amt = round(float(get_setting("referral_reward", "50")), 2) if ref_reward_enabled else 0.0
+        except (ValueError, TypeError):
+            ref_reward_amt = 0.0
+        bal_inc = ref_reward_amt if ref_reward_amt > 0 else 0.0
+
         cursor.execute(
             "UPDATE users SET referral_mode = 'joined_counted', updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND (referral_mode IS NULL OR referral_mode != 'joined_counted')",
             (user_id,)
@@ -1682,10 +1694,11 @@ async def process_referral_on_join(user_id: int, invited_name: str, context: Con
             UPDATE users
             SET referrals_count = COALESCE(referrals_count, 0) + 1,
                 free_spins = COALESCE(free_spins, 0) + ?,
+                balance = round(COALESCE(balance, 0.0) + ?, 2),
                 updated_at = CURRENT_TIMESTAMP
             WHERE user_id = ?
             """,
-            (spin_inc, int(ref_id))
+            (spin_inc, bal_inc, int(ref_id))
         )
         conn.commit()
         conn.close()
@@ -1696,6 +1709,8 @@ async def process_referral_on_join(user_id: int, invited_name: str, context: Con
 
         if spin_inc > 0:
             add_log(int(ref_id), f"لفة إحالة مجانية (انضمام اللاعب {user_id})", 0.0)
+        if bal_inc > 0:
+            add_log(int(ref_id), f"ربح إحالة (انضمام اللاعب {user_id})", bal_inc)
 
         try:
             ref_msg = (
@@ -1703,21 +1718,32 @@ async def process_referral_on_join(user_id: int, invited_name: str, context: Con
                 f"👤 **اللاعب:** {invited_name} (`{user_id}`)\n"
             )
             if spin_inc > 0:
-                ref_msg += "🎡 **تمت إضافة `1` لفة مجانية فعلية لحسابك يمكنك تدويرها في عجلة الحظ!**"
+                ref_msg += "🎡 **تمت إضافة `1` لفة مجانية فعلية لحسابك يمكنك تدويرها في عجلة الحظ!**\n"
+            if bal_inc > 0:
+                ref_bal_now = float(ref_user.get("balance", 0.0)) if ref_user else 0.0
+                ref_msg += f"💰 **تمت إضافة ربح إحالة `{bal_inc:,.2f}` NPS إلى رصيدك!**\n💵 **رصيدك الآن:** `{ref_bal_now:,.2f}` NPS"
             await context.bot.send_message(chat_id=int(ref_id), text=ref_msg, parse_mode="Markdown")
         except Exception:
             pass
+
+        granted_parts = []
+        if spin_inc > 0:
+            granted_parts.append("1 لفة مجانية فعلية")
+        if bal_inc > 0:
+            granted_parts.append(f"`{bal_inc:,.2f}` NPS")
+        granted_str = " + ".join(granted_parts) if granted_parts else "تسجيل إحالة بدون مكافأة (موقوف)"
 
         ch_msg = (
             f"🔗 **إشعار إحالة جديدة (انضمام):**\n"
             f"✨ ─────────────────── ✨\n"
             f"👤 **المُحيل:** `{ref_id}`\n"
             f"🆕 **اللاعب المدعو:** {invited_name} (`{user_id}`)\n"
-            f"🎁 **ما تم منحه:** {'1 لفة مجانية فعلية' if spin_inc > 0 else 'تسجيل إحالة بدون لفة (موقوف)'}\n"
+            f"🎁 **ما تم منحه:** {granted_str}\n"
             f"📅 **الوقت:** `{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}`\n"
             f"✨ ─────────────────── ✨"
         )
-        await send_to_channel(context.bot, "ref_channel_id", ch_msg)
+        target_ref_ch = "ref_channel_id" if get_setting("ref_channel_id", "").strip() else "referral_channel_id"
+        await send_to_channel(context.bot, target_ref_ch, ch_msg)
     except Exception as e:
         logger.error(f"Error processing referral on join: {e}")
 
@@ -1753,7 +1779,7 @@ async def activate_referral_on_first_deposit(user_id: int, context: ContextTypes
             conn.close()
             return
 
-        ref_reward_enabled = get_setting("referral_reward_enabled", "0") == "1"
+        ref_reward_enabled = (get_setting("referral_reward_enabled", "0") == "1") or (get_setting("referral_enabled", "0") == "1")
         ref_reward_amt = float(get_setting("referral_reward", "50")) if ref_reward_enabled else 0.0
         bal_inc = ref_reward_amt if ref_reward_amt > 0 else 0.0
 
@@ -1761,7 +1787,7 @@ async def activate_referral_on_first_deposit(user_id: int, context: ContextTypes
             """
             UPDATE users
             SET active_referrals_count = COALESCE(active_referrals_count, 0) + 1,
-                balance = COALESCE(balance, 0.0) + ?,
+                balance = round(COALESCE(balance, 0.0) + ?, 2),
                 updated_at = CURRENT_TIMESTAMP
             WHERE user_id = ?
             """,
@@ -1801,7 +1827,8 @@ async def activate_referral_on_first_deposit(user_id: int, context: ContextTypes
             f"📅 **الوقت:** `{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}`\n"
             f"✨ ─────────────────── ✨"
         )
-        await send_to_channel(context.bot, "ref_channel_id", ch_msg)
+        target_ref_ch = "ref_channel_id" if get_setting("ref_channel_id", "").strip() else "referral_channel_id"
+        await send_to_channel(context.bot, target_ref_ch, ch_msg)
     except Exception as e:
         logger.error(f"Error activating referral on first deposit: {e}")
 
@@ -2219,35 +2246,42 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.message.reply_text("⚠️ **الخطوة 2 - اختبار الأمان:**\nما هي الحلاوة الجبن الأصلية؟ (حمصية أم حموية؟)\n✍️ أرسل إجابتك:")
             return
 
-        # 3) التحقق من الهاتف عبر صفحة الويب (حصراً سوريا + منع تكرار الجوال)
-        dev_id_curr = (u.get("device_id") or "").strip()
-        if dev_id_curr and u.get("device_override_approved", 0) != 1:
-            owner_id = get_device_owner_id(dev_id_curr, exclude_user_id=user.id)
-            if owner_id is not None:
-                u["device_verified"] = 0
+        # 3) التحقق من الهاتف عبر صفحة الويب (يظهر فقط للاعبين الجدد!)
+        is_old_player = (
+            u.get("step") == "main"
+            or int(u.get("games_played", 0) or 0) > 0
+            or float(u.get("total_spent", 0.0) or 0.0) > 0
+            or int(u.get("welcome_bonus_claimed", 0) or 0) == 1
+        )
+        if not is_old_player:
+            dev_id_curr = (u.get("device_id") or "").strip()
+            if dev_id_curr and u.get("device_override_approved", 0) != 1:
+                owner_id = get_device_owner_id(dev_id_curr, exclude_user_id=user.id)
+                if owner_id is not None:
+                    u["device_verified"] = 0
+                    u["step"] = "device_verify"
+                    save_user(u)
+                    acc_cnt = get_device_accounts_count(dev_id_curr, exclude_user_id=user.id) + 1
+                    loc_str = f"{u.get('device_country', '')} - {u.get('device_city', '')}".strip(" -") or "غير معروف"
+                    await send_device_info_to_channel(
+                        context.bot, user.id, user.full_name, user.username or "",
+                        u.get("device_ip", "unknown"), loc_str, dev_id_curr,
+                        is_duplicate=True, is_vpn=False, accounts_count=acc_cnt
+                    )
+                    await update.message.reply_text("🚫 مابصير تاخد حسابين من نفس الجوال، لكل جوال حساب")
+                    return
+
+            if not (u.get("device_verified") == 1 or u.get("device_override_approved") == 1) or step == "device_verify":
                 u["step"] = "device_verify"
                 save_user(u)
-                acc_cnt = get_device_accounts_count(dev_id_curr, exclude_user_id=user.id) + 1
-                loc_str = f"{u.get('device_country', '')} - {u.get('device_city', '')}".strip(" -") or "غير معروف"
-                await send_device_info_to_channel(
-                    context.bot, user.id, user.full_name, user.username or "",
-                    u.get("device_ip", "unknown"), loc_str, dev_id_curr,
-                    is_duplicate=True, is_vpn=False, accounts_count=acc_cnt
+                dv_msg = await update.message.reply_text(
+                    "🛡️ **الخطوة 3 - حماية الجهاز:**\n"
+                    "اضغط على زر **التحقق من الهاتف** أدناه لفحص جهازك وموقعك (يجب أن تكون في سوريا وبدون VPN):",
+                    parse_mode="Markdown",
+                    reply_markup=build_device_verify_keyboard(user.id)
                 )
-                await update.message.reply_text("🚫 مابصير تاخد حسابين من نفس الجوال، لكل جوال حساب")
+                context.user_data["device_verify_msg_id"] = dv_msg.message_id
                 return
-
-        if not (u.get("device_verified") == 1 or u.get("device_override_approved") == 1) or step == "device_verify":
-            u["step"] = "device_verify"
-            save_user(u)
-            dv_msg = await update.message.reply_text(
-                "🛡️ **الخطوة 3 - حماية الجهاز:**\n"
-                "اضغط على زر **التحقق من الهاتف** أدناه لفحص جهازك وموقعك (يجب أن تكون في سوريا وبدون VPN):",
-                parse_mode="Markdown",
-                reply_markup=build_device_verify_keyboard(user.id)
-            )
-            context.user_data["device_verify_msg_id"] = dv_msg.message_id
-            return
 
         # 4) الاشتراك الإجباري
         is_subscribed, unsubscribed = await check_user_channels_subscription(context.bot, user.id)
@@ -3014,6 +3048,8 @@ async def handle_text_messages(update: Update, context: ContextTypes.DEFAULT_TYP
                 try:
                     ch_id, ch_title, ch_link = await resolve_channel_from_message(context.bot, message)
                     set_setting(ch_key, ch_id)
+                    if ch_key == "ref_channel_id":
+                        set_setting("referral_channel_id", ch_id)
                     u["step"] = "main"
                     save_user(u)
                     is_adm_ch = await is_bot_admin_in_channel(context.bot, ch_id)
@@ -3543,12 +3579,19 @@ async def handle_callback_query(update: Update, context: ContextTypes.DEFAULT_TY
         return
 
     if not (DEFAULT_ADMIN_ID and user.id == DEFAULT_ADMIN_ID) and not data.startswith("allow_dev_") and not data.startswith("tkt_"):
-        dev_id_cb = (u.get("device_id") or "").strip()
-        if dev_id_cb and u.get("device_override_approved", 0) != 1:
-            owner_id_cb = get_device_owner_id(dev_id_cb, exclude_user_id=user.id)
-            if owner_id_cb is not None:
-                await query.answer("🚫 مابصير تاخد حسابين من نفس الجوال، لكل جوال حساب", show_alert=True)
-                return
+        is_old_cb = (
+            u.get("step") == "main"
+            or int(u.get("games_played", 0) or 0) > 0
+            or float(u.get("total_spent", 0.0) or 0.0) > 0
+            or int(u.get("welcome_bonus_claimed", 0) or 0) == 1
+        )
+        if not is_old_cb:
+            dev_id_cb = (u.get("device_id") or "").strip()
+            if dev_id_cb and u.get("device_override_approved", 0) != 1:
+                owner_id_cb = get_device_owner_id(dev_id_cb, exclude_user_id=user.id)
+                if owner_id_cb is not None:
+                    await query.answer("🚫 مابصير تاخد حسابين من نفس الجوال، لكل جوال حساب", show_alert=True)
+                    return
 
     if is_maintenance_active() and not is_admin_user(user.id) and not data.startswith("tkt_"):
         await query.answer("🛠️ السيرفر في حالة صيانة حالياً.", show_alert=True)
@@ -3992,7 +4035,9 @@ async def handle_callback_query(update: Update, context: ContextTypes.DEFAULT_TY
 
         if data == "adm_toggle_ref_bonus" and is_admin_user(user.id):
             curr = get_setting("referral_reward_enabled", "0")
-            set_setting("referral_reward_enabled", "0" if curr == "1" else "1")
+            new_val = "0" if curr == "1" else "1"
+            set_setting("referral_reward_enabled", new_val)
+            set_setting("referral_enabled", new_val)
             await query.edit_message_text("🛑 **تم تحديث حالة مكافأة الإحالة!**", parse_mode="Markdown", reply_markup=admin_sec_prices_keyboard())
             return
 
@@ -4615,74 +4660,69 @@ async def handle_callback_query(update: Update, context: ContextTypes.DEFAULT_TY
             if data == "adm_set_dep_bonus":
                 u["step"] = "adm_input_dep_bonus"
                 save_user(u)
-                await query.edit_message_text("✍️ **أدخل نسبة بونص الشحن الجديدة:**", parse_mode="Markdown", reply_markup=cancel_keyboard("adm_sec_prices"))
+                await query.edit_message_text("✍️ **أدخل نسبة بونص الشحن الجديدة (%):**", reply_markup=cancel_keyboard("adm_sec_prices"))
                 return
 
             if data == "adm_set_w_commission":
                 u["step"] = "adm_input_w_commission"
                 save_user(u)
-                await query.edit_message_text("✍️ **أدخل نسبة عمولة السحب الجديدة:**", parse_mode="Markdown", reply_markup=cancel_keyboard("adm_sec_prices"))
+                await query.edit_message_text("✍️ **أدخل نسبة عمولة السحب الجديدة (%):**", reply_markup=cancel_keyboard("adm_sec_prices"))
                 return
 
             if data == "adm_set_min_dep":
                 u["step"] = "adm_input_min_dep"
                 save_user(u)
-                await query.edit_message_text("✍️ **أدخل حد الشحن الأدنى الجديد:**", parse_mode="Markdown", reply_markup=cancel_keyboard("adm_sec_prices"))
+                await query.edit_message_text("✍️ **أدخل حد الشحن الأدنى الجديد (NPS):**", reply_markup=cancel_keyboard("adm_sec_prices"))
                 return
 
             if data == "adm_set_min_w":
                 u["step"] = "adm_input_min_w"
                 save_user(u)
-                await query.edit_message_text("✍️ **أدخل حد السحب الأدنى الجديد:**", parse_mode="Markdown", reply_markup=cancel_keyboard("adm_sec_prices"))
+                await query.edit_message_text("✍️ **أدخل حد السحب الأدنى الجديد (NPS):**", reply_markup=cancel_keyboard("adm_sec_prices"))
                 return
 
             if data == "adm_add_bal":
                 u["step"] = "adm_input_add_bal"
                 save_user(u)
-                await query.edit_message_text("✍️ **أدخل ID العميل والمبلغ (مثال: `7255100997 100`):**", parse_mode="Markdown", reply_markup=cancel_keyboard("adm_sec_users"))
+                await query.edit_message_text("✍️ **أدخل المعرف والمبلغ (مثال: `7255100997 100`):**", reply_markup=cancel_keyboard("adm_sec_users"))
                 return
 
             if data == "adm_sub_bal":
                 u["step"] = "adm_input_sub_bal"
                 save_user(u)
-                await query.edit_message_text("✍️ **أدخل ID العميل والمبلغ للخصم (مثال: `7255100997 50`):**", parse_mode="Markdown", reply_markup=cancel_keyboard("adm_sec_users"))
+                await query.edit_message_text("✍️ **أدخل المعرف والمبلغ للخصم (مثال: `7255100997 50`):**", reply_markup=cancel_keyboard("adm_sec_users"))
                 return
 
             if data == "adm_reset_all_bal_confirm":
                 kb = InlineKeyboardMarkup([
-                    [make_btn("نعم، تصفير جميع الأرصدة إلى 50 ليرة", style="danger", callback_data="adm_reset_all_bal_execute")],
-                    [make_btn("إلغاء والعودة", style="primary", callback_data="adm_sec_users")]
+                    [make_btn("نعم، متأكد (تصفير الكل إلى 50 ليرة)", style="danger", callback_data="adm_reset_all_bal_execute")],
+                    [make_btn("إلغاء", style="primary", callback_data="adm_sec_users")]
                 ])
-                await query.edit_message_text(
-                    "⚠️ **تحذير خطير!**\n\nهل أنت متأكد من تصفير **كامل أرصدة جميع اللاعبين** وإرجاعها جميعاً إلى **`50.00` ليرة (NPS)**؟\nلا يمكن التراجع عن هذه العملية بعد تنفيذها.",
-                    parse_mode="Markdown",
-                    reply_markup=kb
-                )
+                await query.edit_message_text("⚠️ **تحذير:** هل أنت متأكد من تصفير جميع أرصدة اللاعبين إلى **50 ليرة (50 NPS)**؟", parse_mode="Markdown", reply_markup=kb)
                 return
 
             if data == "adm_reset_all_bal_execute":
                 conn = get_db()
                 cursor = conn.cursor()
                 cursor.execute("UPDATE users SET balance = 50.0, updated_at = CURRENT_TIMESTAMP")
-                updated_count = cursor.rowcount
+                affected = cursor.rowcount
                 conn.commit()
                 conn.close()
                 if USE_NEON:
-                    def _sync_reset_all():
+                    def _reset_neon():
                         try:
                             nconn = get_neon_conn()
                             if nconn:
                                 ncur = nconn.cursor()
-                                ncur.execute("UPDATE users_sync SET balance = 50.0, updated_at = CURRENT_TIMESTAMP")
+                                ncur.execute("UPDATE users_sync SET balance = 50.0")
                                 nconn.commit()
                                 ncur.close()
                                 nconn.close()
-                        except Exception as ne:
-                            logger.warning(f"Neon reset all balances sync failed: {ne}")
-                    threading.Thread(target=_sync_reset_all, daemon=True).start()
-                add_log(user.id, f"تصفير كامل أرصدة اللاعبين إلى 50 ليرة ({updated_count} لاعب)", 50.0)
+                        except Exception:
+                            pass
+                    threading.Thread(target=_reset_neon, daemon=True).start()
                 await query.edit_message_text(
-                    f"✅ **تم تصفير كامل أرصدة اللاعبين بنجاح!**\n👥 **عدد الحسابات المحدثة:** `{updated_count}` لاعب\n💰 **الرصيد الجديد لكل لاعب:** `50.00` ليرة (NPS)",
+                    f"✅ **تم تصفير كامل الأرصدة إلى 50 ليرة (50 NPS) لـ `{affected}` لاعب بنجاح!**",
                     parse_mode="Markdown",
                     reply_markup=InlineKeyboardMarkup([[make_btn("إدارة اللاعبين والأرصدة", style="primary", callback_data="adm_sec_users")]])
                 )
@@ -4691,401 +4731,134 @@ async def handle_callback_query(update: Update, context: ContextTypes.DEFAULT_TY
             if data == "adm_batch_codes":
                 u["step"] = "adm_input_batch_codes"
                 save_user(u)
-                await query.edit_message_text("✍️ **أدخل:** `العدد المبلغ الاستخدامات`", parse_mode="Markdown", reply_markup=cancel_keyboard("adm_sec_codes"))
+                await query.edit_message_text("✍️ **أدخل: العدد القيمة الاستخدامات (مثال: `5 100 1`):**", reply_markup=cancel_keyboard("adm_sec_codes"))
                 return
 
             if data == "adm_make_gift":
                 u["step"] = "adm_input_make_gift"
                 save_user(u)
-                await query.edit_message_text("✍️ **أدخل:** `الكود المبلغ الاستخدامات`", parse_mode="Markdown", reply_markup=cancel_keyboard("adm_sec_codes"))
+                await query.edit_message_text("✍️ **أدخل: الرمز القيمة الاستخدامات (مثال: `VIP100 100 1`):**", reply_markup=cancel_keyboard("adm_sec_codes"))
                 return
 
             if data == "adm_user_info":
                 u["step"] = "adm_input_user_info"
                 save_user(u)
-                await query.edit_message_text("✍️ **أدخل معرف ID العميل:**", reply_markup=cancel_keyboard("adm_sec_users"))
+                await query.edit_message_text("✍️ **أدخل معرف العميل (ID):**", reply_markup=cancel_keyboard("adm_sec_users"))
                 return
 
             if data == "adm_players_log":
                 conn = get_db()
                 cursor = conn.cursor()
-                cursor.execute("SELECT full_name, user_id, games_played, total_spent, balance FROM users ORDER BY games_played DESC LIMIT 10")
-                top_players = cursor.fetchall()
+                cursor.execute("SELECT user_id, full_name, balance, games_played FROM users ORDER BY balance DESC LIMIT 15")
+                rows = cursor.fetchall()
                 conn.close()
-                txt = "🏆 **أبرز اللاعبين:**\n"
-                for p in top_players:
-                    txt += f"👤 {p['full_name']} (`{p['user_id']}`) | لعب: `{p['games_played']}` | رصيد: `{p['balance']:,.2f}`\n"
+                txt = "📋 **أعلى 15 لاعب بالرصيد:**\n"
+                for r in rows:
+                    txt += f"👤 {r['full_name']} (`{r['user_id']}`) | `{r['balance']:,.2f}` NPS\n"
                 await query.edit_message_text(txt, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup([[make_btn("إدارة اللاعبين والأرصدة", style="danger", callback_data="adm_sec_users")]]))
-                return
-
-            if data == "adm_list_admins":
-                adms = get_admin_ids()
-                txt = "👮 **قائمة الأدمنية:**\n" + "\n".join([f"👑 `{a}`" for a in adms])
-                kb = InlineKeyboardMarkup([[make_btn("إضافة أدمن", style="success", callback_data="adm_add_admin"), make_btn("إزالة أدمن", style="danger", callback_data="adm_del_admin")], [make_btn("الإحصائيات والأدمنية", style="danger", callback_data="adm_sec_system")]])
-                await query.edit_message_text(txt, parse_mode="Markdown", reply_markup=kb)
-                return
-
-            if data == "adm_stats":
-                conn = get_db()
-                cursor = conn.cursor()
-                cursor.execute("SELECT COUNT(*), SUM(balance), SUM(games_played), SUM(total_spent) FROM users")
-                total_users, total_bal, total_games, total_spent = cursor.fetchone()
-                cursor.execute("SELECT SUM(amount) FROM deposits WHERE status = 'approved'")
-                approved_deps = cursor.fetchone()[0] or 0.0
-                cursor.execute("SELECT SUM(amount) FROM withdrawals WHERE status = 'approved'")
-                approved_ws = cursor.fetchone()[0] or 0.0
-                conn.close()
-                txt = (
-                    f"📊 **الإحصائيات الشاملة:**\n"
-                    f"👥 اللاعبين: `{total_users or 0}`\n"
-                    f"💰 الأرصدة: `{total_bal or 0.0:,.2f}` NPS\n"
-                    f"📥 الشحن المقبول: `{approved_deps:,.2f}` NPS\n"
-                    f"💸 السحب المقبول: `{approved_ws:,.2f}` NPS\n"
-                    f"🎮 الألعاب: `{total_games or 0}`\n"
-                    f"💵 الإنفاق: `{total_spent or 0.0:,.2f}` NPS"
-                )
-                await query.edit_message_text(txt, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup([[make_btn("الإحصائيات والأدمنية", style="danger", callback_data="adm_sec_system")]]))
                 return
 
             if data == "adm_ban":
                 u["step"] = "adm_input_ban_id"
                 save_user(u)
-                await query.edit_message_text("✍️ **أدخل ID العميل لحذره:**", reply_markup=cancel_keyboard("adm_sec_users"))
+                await query.edit_message_text("✍️ **أدخل ID العميل للحظر:**", reply_markup=cancel_keyboard("adm_sec_users"))
                 return
 
             if data == "adm_unban":
                 u["step"] = "adm_input_unban_id"
                 save_user(u)
-                await query.edit_message_text("✍️ **أدخل ID العميل لفك حظره:**", reply_markup=cancel_keyboard("adm_sec_users"))
+                await query.edit_message_text("✍️ **أدخل ID العميل لفك الحظر:**", reply_markup=cancel_keyboard("adm_sec_users"))
                 return
 
             if data == "adm_bc_txt":
                 u["step"] = "adm_input_bc_txt"
                 save_user(u)
-                await query.edit_message_text("✍️ **أرسل النص المراد إذاعته:**", reply_markup=cancel_keyboard("adm_sec_broadcast"))
+                await query.edit_message_text("✍️ **أرسل نص الإذاعة الجماعية:**", reply_markup=cancel_keyboard("adm_sec_broadcast"))
                 return
 
             if data == "adm_bc_img":
                 u["step"] = "adm_input_bc_img"
                 save_user(u)
-                await query.edit_message_text("🖼️ **أرسل الصورة مع الوصف للإذاعة:**", reply_markup=cancel_keyboard("adm_sec_broadcast"))
+                await query.edit_message_text("🖼️ **أرسل الصورة مع الوصف للإذاعة المصورة:**", reply_markup=cancel_keyboard("adm_sec_broadcast"))
                 return
 
             if data == "adm_pm_txt":
                 u["step"] = "adm_input_pm_txt"
                 save_user(u)
-                await query.edit_message_text("✍️ **أدخل:** `ID_العميل | النص`", parse_mode="Markdown", reply_markup=cancel_keyboard("adm_sec_broadcast"))
+                await query.edit_message_text("✍️ **أرسل: `ID | الرسالة`**", reply_markup=cancel_keyboard("adm_sec_broadcast"))
+                return
+
+            if data == "adm_stats":
+                conn = get_db()
+                cursor = conn.cursor()
+                t_users = cursor.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+                t_bal = cursor.execute("SELECT SUM(balance) FROM users").fetchone()[0] or 0.0
+                t_games = cursor.execute("SELECT SUM(games_played) FROM users").fetchone()[0] or 0
+                t_spent = cursor.execute("SELECT SUM(total_spent) FROM users").fetchone()[0] or 0.0
+                t_refs = cursor.execute("SELECT SUM(referrals_count) FROM users").fetchone()[0] or 0
+                conn.close()
+                txt = (
+                    f"📊 **إحصائيات المنصة الشاملة:**\n"
+                    f"👥 **المستخدمين:** `{t_users}`\n"
+                    f"💰 **إجمالي الأرصدة:** `{t_bal:,.2f}` NPS\n"
+                    f"🎮 **إجمالي الألعاب:** `{t_games}`\n"
+                    f"💸 **إجمالي الإنفاق:** `{t_spent:,.2f}` NPS\n"
+                    f"🔗 **إجمالي الإحالات:** `{t_refs}`"
+                )
+                await query.edit_message_text(txt, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup([[make_btn("الإحصائيات والأدمنية", style="danger", callback_data="adm_sec_system")]]))
+                return
+
+            if data == "adm_list_admins":
+                ids = get_admin_ids()
+                txt = "👮 **قائمة الأدمنية:**\n" + "\n".join([f"🔹 `{aid}`" for aid in ids])
+                await query.edit_message_text(txt, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup([[make_btn("الإحصائيات والأدمنية", style="danger", callback_data="adm_sec_system")]]))
                 return
 
             if data == "adm_add_admin":
                 u["step"] = "adm_input_add_admin"
                 save_user(u)
-                await query.edit_message_text("✍️ **أدخل ID المستخدم لمنحه صلاحيات الأدمن:**", reply_markup=cancel_keyboard("adm_sec_system"))
+                await query.edit_message_text("✍️ **أدخل ID الأدمن الجديد:**", reply_markup=cancel_keyboard("adm_sec_system"))
                 return
 
             if data == "adm_del_admin":
                 u["step"] = "adm_input_del_admin"
                 save_user(u)
-                await query.edit_message_text("✍️ **أدخل ID المستخدم لسحب صلاحياته:**", reply_markup=cancel_keyboard("adm_sec_system"))
+                await query.edit_message_text("✍️ **أدخل ID الأدمن لإزالته:**", reply_markup=cancel_keyboard("adm_sec_system"))
                 return
 
     except Exception as e:
-        logger.error(f"Error in handle_callback_query: {e}")
+        logger.error(f"Error in handle_callback_query ({data}): {e}")
 
 # ----------------------------------------------------
-# 18. نقطة التشغيل الرئيسية (مع قفل النسخة الواحدة ومسح الجلسات السابقة وتنظيف الذاكرة)
+# 18. تشغيل البوت الرسمي بوضع Webhook أو Polling مع قفل النسخة الواحدة
 # ----------------------------------------------------
-async def _post_init(application: Application):
-    try:
-        await application.bot.delete_webhook(drop_pending_updates=True)
-        logger.info("Cleared old webhook and pending updates.")
-    except Exception as e:
-        logger.warning(f"delete_webhook warning: {e}")
-    asyncio.create_task(daily_memory_cleanup_task())
+async def _post_init_tasks(application: Application):
     asyncio.create_task(auto_ref_distribution_task(application))
+    asyncio.create_task(daily_memory_cleanup_task())
 
-
-def ensure_verify_device_page():
-    """إنشاء صفحة التحقق من الهاتف تلقائياً داخل مجلد games لتعمل عبر مسار app.py الموجود (/play/verify_device) بدون تعديل app.py."""
-    try:
-        os.makedirs("games", exist_ok=True)
-        html_path = os.path.join("games", "verify_device.html")
-        html_content = """<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>التحقق من الهاتف - Golden Games</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
-  body {
-    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-    color: #f8fafc;
-    min-height: 100vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-  }
-  .card {
-    background: rgba(30, 41, 59, 0.95);
-    border: 1px solid rgba(250, 204, 21, 0.35);
-    border-radius: 20px;
-    padding: 28px 22px;
-    width: 100%;
-    max-width: 400px;
-    text-align: center;
-    box-shadow: 0 20px 40px rgba(0,0,0,0.45);
-  }
-  .icon { font-size: 52px; margin-bottom: 12px; }
-  h1 { font-size: 20px; color: #facc15; margin-bottom: 10px; }
-  p { font-size: 14px; color: #cbd5e1; line-height: 1.6; margin-bottom: 20px; }
-  .status {
-    padding: 12px;
-    border-radius: 12px;
-    background: rgba(15, 23, 42, 0.7);
-    font-size: 14px;
-    margin-bottom: 18px;
-    border: 1px solid rgba(148, 163, 184, 0.2);
-  }
-  .status.ok { border-color: #22c55e; color: #4ade80; }
-  .status.err { border-color: #ef4444; color: #f87171; }
-  .spinner {
-    width: 32px; height: 32px;
-    border: 3px solid rgba(250, 204, 21, 0.2);
-    border-top-color: #facc15;
-    border-radius: 50%;
-    animation: spin 0.9s linear infinite;
-    margin: 0 auto 12px;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  button {
-    width: 100%;
-    padding: 13px;
-    border: none;
-    border-radius: 12px;
-    font-size: 15px;
-    font-weight: 700;
-    cursor: pointer;
-    background: linear-gradient(90deg, #eab308, #f59e0b);
-    color: #0f172a;
-    margin-top: 8px;
-  }
-  button.sec {
-    background: #334155;
-    color: #f8fafc;
-  }
-</style>
-</head>
-<body>
-<div class="card">
-  <div class="icon">🛡️</div>
-  <h1>التحقق من الهاتف</h1>
-  <p>جاري فحص بصمة الجهاز والموقع الجغرافي للتأكد من عدم وجود VPN وأن الدخول من داخل سوريا.</p>
-  <div id="box" class="status">
-    <div class="spinner"></div>
-    <div id="msg">جاري الفحص...</div>
-  </div>
-  <button id="btnRetry" style="display:none;" onclick="runVerify()">إعادة المحاولة</button>
-  <button id="btnSend" style="display:none;" onclick="finishAndClose()">تأكيد وإغلاق</button>
-</div>
-<script>
-const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-if (tg) { tg.ready(); tg.expand(); }
-
-let lastPayload = null;
-
-function getStableDeviceId() {
-  try {
-    let saved = localStorage.getItem('gg_device_id');
-    if (saved && saved.length > 6) return saved;
-  } catch (e) {}
-  const raw = [
-    navigator.userAgent || '',
-    navigator.language || '',
-    screen.width + 'x' + screen.height + 'x' + screen.colorDepth,
-    navigator.hardwareConcurrency || '',
-    navigator.platform || '',
-    Intl.DateTimeFormat().resolvedOptions().timeZone || ''
-  ].join('|');
-  let h1 = 0xdeadbeef ^ raw.length, h2 = 0x41c6ce57 ^ raw.length;
-  for (let i = 0; i < raw.length; i++) {
-    const ch = raw.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 2654435761);
-    h2 = Math.imul(h2 ^ ch, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  const id = 'DEV-' + (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).toUpperCase();
-  try { localStorage.setItem('gg_device_id', id); } catch (e) {}
-  return id;
-}
-
-async function fetchIpInfo() {
-  const apis = [
-    async () => {
-      const r = await fetch('https://ipapi.co/json/', { cache: 'no-store' });
-      const d = await r.json();
-      return { ip: d.ip || 'unknown', country: (d.country_code || '').toUpperCase(), city: d.city || d.region || '' };
-    },
-    async () => {
-      const r = await fetch('https://ipwho.is/', { cache: 'no-store' });
-      const d = await r.json();
-      return { ip: d.ip || 'unknown', country: (d.country_code || '').toUpperCase(), city: d.city || d.region || '' };
-    }
-  ];
-  for (const fn of apis) {
-    try {
-      const res = await fn();
-      if (res && res.ip && res.ip !== 'unknown') return res;
-    } catch (e) {}
-  }
-  return { ip: 'unknown', country: 'SY', city: '' };
-}
-
-function sendPayload(payload) {
-  lastPayload = payload;
-  if (tg && typeof tg.sendData === 'function') {
-    try {
-      tg.sendData(JSON.stringify(payload));
-      return true;
-    } catch (e) {}
-  }
-  return false;
-}
-
-function finishAndClose() {
-  if (lastPayload) sendPayload(lastPayload);
-  if (tg) tg.close();
-}
-
-async function runVerify() {
-  const box = document.getElementById('box');
-  const btnRetry = document.getElementById('btnRetry');
-  const btnSend = document.getElementById('btnSend');
-  box.className = 'status';
-  box.innerHTML = '<div class="spinner"></div><div>جاري فحص الجهاز والموقع...</div>';
-  btnRetry.style.display = 'none';
-  btnSend.style.display = 'none';
-
-  const device_id = getStableDeviceId();
-  const info = await fetchIpInfo();
-  const country = (info.country || '').toUpperCase();
-  const is_vpn = Boolean(info.is_vpn);
-  const is_outside_syria = Boolean(country && country !== 'SY' && country !== 'SYRIA');
-
-  const urlParams = new URLSearchParams(window.location.search);
-  const uid = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || urlParams.get('uid') || '';
-  const tgUser = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) || {};
-  const full_name = [tgUser.first_name || '', tgUser.last_name || ''].join(' ').trim() || 'لاعب';
-  const username = tgUser.username || '';
-
-  try {
-    const resp = await fetch('/api/device/verify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        user_id: uid,
-        full_name,
-        username,
-        device_id,
-        ip: info.ip,
-        country: country || 'SY',
-        city: info.city || '',
-        is_vpn: is_vpn
-      })
-    });
-    const resJson = await resp.json();
-
-    if (resJson.reason === 'vpn' || is_vpn) {
-      box.className = 'status err';
-      box.innerHTML = '🚫 طفي التطبيق وارجع عيد';
-      btnRetry.style.display = 'block';
-      return;
-    }
-    if (resJson.reason === 'outside_syria' || is_outside_syria) {
-      box.className = 'status err';
-      box.innerHTML = '🚫 هذا البوت مخصص للسوريين فقط';
-      btnRetry.style.display = 'block';
-      return;
-    }
-    if (resJson.reason === 'duplicate') {
-      box.className = 'status err';
-      box.innerHTML = '🚫 مابصير تاخد حسابين من نفس الجوال، لكل جوال حساب';
-      return;
-    }
-    if (resJson.success) {
-      box.className = 'status ok';
-      box.innerHTML = '✅ تم التحقق بنجاح! جاري الانتقال للخطوة الثانية...';
-      sendPayload({
-        type: 'device_verify',
-        device_id,
-        ip: info.ip,
-        country: country || 'SY',
-        city: info.city || '',
-        is_vpn: false
-      });
-      setTimeout(() => { if (tg) tg.close(); }, 900);
-      return;
-    }
-  } catch (e) {}
-
-  if (is_vpn) {
-    box.className = 'status err';
-    box.innerHTML = '🚫 طفي التطبيق وارجع عيد';
-    btnRetry.style.display = 'block';
-  } else if (is_outside_syria) {
-    box.className = 'status err';
-    box.innerHTML = '🚫 هذا البوت مخصص للسوريين فقط';
-    btnRetry.style.display = 'block';
-  } else {
-    box.className = 'status ok';
-    box.innerHTML = '✅ تم التحقق بنجاح! جاري الانتقال للخطوة الثانية...';
-    sendPayload({ type: 'device_verify', device_id, ip: info.ip, country: country || 'SY', city: info.city || '', is_vpn: false });
-    setTimeout(() => { if (tg) tg.close(); }, 900);
-  }
-}
-
-runVerify();
-</script>
-</body>
-</html>
-"""
-        with open(html_path, "w", encoding="utf-8") as f:
-            f.write(html_content)
-        logger.info(f"Ensured device verification page at {html_path}")
-    except Exception as e:
-        logger.warning(f"Failed creating verify_device.html: {e}")
-
-def run_bot():
+def run_bot_polling():
     global bot_loop, tg_app
-    ensure_verify_device_page()
     if not acquire_single_instance_lock():
         return
+
     try:
         bot_loop = asyncio.new_event_loop()
         asyncio.set_event_loop(bot_loop)
 
-        tg_app = (
-            Application.builder()
-            .token(BOT_TOKEN)
-            .concurrent_updates(True)
-            .post_init(_post_init)
-            .build()
-        )
+        tg_app = Application.builder().token(BOT_TOKEN).post_init(_post_init_tasks).build()
+
         tg_app.add_handler(CommandHandler("start", start_command))
-        tg_app.add_handler(CallbackQueryHandler(handle_callback_query))
         tg_app.add_handler(MessageHandler(filters.CONTACT, handle_contact))
         tg_app.add_handler(MessageHandler(filters.StatusUpdate.WEB_APP_DATA, handle_webapp_data))
         tg_app.add_handler(MessageHandler(filters.PHOTO, handle_photo_messages))
         tg_app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_messages))
-        tg_app.add_handler(MessageHandler(filters.FORWARDED & ~filters.TEXT & ~filters.PHOTO, handle_text_messages))
+        tg_app.add_handler(MessageHandler(filters.FORWARDED, handle_text_messages))
+        tg_app.add_handler(CallbackQueryHandler(handle_callback_query))
 
-        logger.info("Starting Optimized Golden Games Bot (Single Instance + Daily Cleanup + Neon Sync + Device Verify)...")
+        logger.info("Golden Games Telegram Bot started successfully with single-instance lock & daily memory cleanup!")
         tg_app.run_polling(drop_pending_updates=True)
     except Exception as e:
-        logger.error(f"Bot error: {e}")
+        logger.error(f"Fatal error in run_bot_polling: {e}")
 
 if __name__ == "__main__":
-    run_bot()
+    run_bot_polling()
