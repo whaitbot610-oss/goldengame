@@ -1,0 +1,13 @@
+{
+  "id": "wild_bounty_showdown",
+  "name": "Wild Bounty Showdown",
+  "description": "لعبة سلوت الغرب الأميركي (3-4-5-5-4-3) مع 3,600 طريقة فوز، مضاعفات حتى x1024، وإطارات ذهبية",
+  "image": "cover.jpg",
+  "default_algo": {
+    "loss_rate": 90,
+    "normal_rate": 10,
+    "medium_rate": 0,
+    "high_rate": 0,
+    "mega_rate": 0
+  }
+}
