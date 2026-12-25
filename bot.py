@@ -1741,15 +1741,22 @@ async def process_referral_on_join(user_id: int, invited_name: str, context: Con
             granted_parts.append(f"`{bal_inc:,.2f}` NPS")
         granted_str = " + ".join(granted_parts) if granted_parts else "تسجيل إحالة بدون مكافأة (موقوف)"
 
+        ref_name_now = (ref_user.get("full_name") or "لاعب") if ref_user else "لاعب"
         ref_bal_now = float(ref_user.get("balance", 0.0)) if ref_user else 0.0
+        ref_spins_now = int(ref_user.get("free_spins", 0)) if ref_user else 0
         ref_count_now = int(ref_user.get("referrals_count", 0)) if ref_user else 0
+        spin_reward_str = "1 لفة مجانية فعلية" if spin_inc > 0 else "لا يوجد (0 لفة)"
+        bal_reward_str = f"`{bal_inc:,.2f}` NPS" if bal_inc > 0 else "لا يوجد (0 NPS)"
         ch_msg = (
             f"🔗 **إشعار إحالة جديدة (انضمام):**\n"
             f"✨ ─────────────────── ✨\n"
-            f"👤 **المُحيل:** `{ref_id}`\n"
-            f"🆕 **اللاعب المدعو:** {invited_name} (`{user_id}`)\n"
-            f"🎁 **ما تم منحه:** {granted_str}\n"
-            f"💰 **رصيد المُحيل الآن:** `{ref_bal_now:,.2f}` NPS\n"
+            f"👤 **المُحيل:** {ref_name_now} (`{ref_id}`)\n"
+            f"🆕 **أحال اللاعب:** {invited_name} (`{user_id}`)\n"
+            f"🎡 **لفة مجانية ممنوحة:** {spin_reward_str}\n"
+            f"💵 **رصيد ممنوح:** {bal_reward_str}\n"
+            f"🎁 **ملخص ما حصل عليه:** {granted_str}\n"
+            f"💰 **رصيده الآن:** `{ref_bal_now:,.2f}` NPS\n"
+            f"🔄 **لفاته المجانية الآن:** `{ref_spins_now}` لفة\n"
             f"👥 **عدد إحالات المُحيل:** `{ref_count_now}`\n"
             f"📅 **الوقت:** `{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}`\n"
             f"✨ ─────────────────── ✨"
@@ -1830,12 +1837,18 @@ async def activate_referral_on_first_deposit(user_id: int, context: ContextTypes
         except Exception:
             pass
 
+        ref_name_act = (ref_user.get("full_name") or "لاعب") if ref_user else "لاعب"
+        ref_bal_act = float(ref_user.get("balance", 0.0)) if ref_user else 0.0
+        ref_spins_act = int(ref_user.get("free_spins", 0)) if ref_user else 0
         ch_msg = (
             f"🔥 **إشعار إحالة نشطة (أول شحن):**\n"
             f"✨ ─────────────────── ✨\n"
-            f"👤 **المُحيل:** `{ref_id}`\n"
-            f"🆕 **اللاعب المدعو:** {invited_name} (`{user_id}`)\n"
-            f"🎁 **ما تم منحه:** `{bal_inc:,.2f}` NPS\n"
+            f"👤 **المُحيل:** {ref_name_act} (`{ref_id}`)\n"
+            f"🆕 **أحال اللاعب:** {invited_name} (`{user_id}`)\n"
+            f"🎡 **لفة مجانية ممنوحة:** لا يوجد (إحالة نشطة)\n"
+            f"💵 **رصيد ممنوح:** `{bal_inc:,.2f}` NPS\n"
+            f"💰 **رصيده الآن:** `{ref_bal_act:,.2f}` NPS\n"
+            f"🔄 **لفاته المجانية الآن:** `{ref_spins_act}` لفة\n"
             f"📅 **الوقت:** `{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}`\n"
             f"✨ ─────────────────── ✨"
         )
@@ -2288,7 +2301,7 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 save_user(u)
                 dv_msg = await update.message.reply_text(
                     "🛡️ **الخطوة 3 - حماية الجهاز:**\n"
-                    "اضغط على زر **التحقق من الهاتف** أدناه لفحص جهازك وموقعك (يجب أن تكون في سوريا وبدون VPN):",
+                    "تحقق من جوالك لمنع التعدد",
                     parse_mode="Markdown",
                     reply_markup=build_device_verify_keyboard(user.id)
                 )
@@ -2823,7 +2836,7 @@ async def handle_text_messages(update: Update, context: ContextTypes.DEFAULT_TYP
                 dv_msg = await message.reply_text(
                     "✅ **إجابة صحيحة 100%! ابن أصول.**\n\n"
                     "🛡️ **الخطوة 3 - التحقق من الهاتف:**\n"
-                    "اضغط على الزر أدناه لفحص جهازك وموقعك (حصراً في سوريا وبدون VPN):",
+                    "تحقق من جوالك لمنع التعدد",
                     parse_mode="Markdown",
                     reply_markup=build_device_verify_keyboard(user.id)
                 )
