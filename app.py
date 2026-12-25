@@ -334,22 +334,15 @@ def verify_device_page():
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>التحقق من الهاتف</title>
+  <title>جاري التحقق</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     body{font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px}
-    .card{max-width:420px;width:100%;background:#1e293b;border-radius:16px;padding:24px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.4)}
-    .btn{width:100%;padding:12px 16px;border:0;border-radius:10px;background:#22c55e;color:#052e16;font-weight:700;font-size:16px;cursor:pointer;margin-top:12px}
-    .box{background:#0f172a;border-radius:10px;padding:12px;margin-top:14px;text-align:right;font-size:14px;line-height:1.8}
+    .msg{font-size:22px;font-weight:700;text-align:center}
   </style>
 </head>
 <body>
-  <div class="card">
-    <h2>🛡️ التحقق من الهاتف والموقع</h2>
-    <p id="status">جاري فحص الشبكة والموقع...</p>
-    <div class="box" id="info"></div>
-    <button class="btn" id="sendBtn" style="display:none">إرسال للبوت</button>
-  </div>
+  <div class="msg" id="status">جاري التحقق</div>
   <script>
     const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
     if (tg) tg.ready();
@@ -378,30 +371,17 @@ def verify_device_page():
         }
       } catch (_) {}
 
-      document.getElementById("info").innerHTML =
-        `<div><b>UID:</b> ${uid || "غير معروف"}</div>` +
-        `<div><b>Device ID:</b> ${deviceId}</div>` +
-        `<div><b>IP:</b> ${ip}</div>` +
-        `<div><b>الموقع:</b> ${country || "-"} - ${city || "-"}</div>`;
-      document.getElementById("status").textContent = "اكتمل الفحص.";
-
       const payload = { type: "device_verify", user_id: uid, full_name: fname, username: uname, device_id: deviceId, ip, country, city, is_vpn: isVpn };
-      const btn = document.getElementById("sendBtn");
-      btn.style.display = "block";
-      btn.onclick = async () => {
-        if (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) {
-          tg.sendData(JSON.stringify(payload));
-          tg.close();
-        } else {
-          const res = await fetch("/api/device/verify", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload)
-          });
-          const out = await res.json();
-          document.getElementById("status").textContent = out.message || JSON.stringify(out);
-        }
-      };
+      try {
+        await fetch("/api/device/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+      } catch (_) {}
+      if (tg && tg.close) {
+        try { tg.close(); } catch (_) {}
+      }
     })();
   </script>
 </body>
