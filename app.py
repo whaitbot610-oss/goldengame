@@ -129,7 +129,7 @@ def init_db():
     """)
 
     for col, defn in [
-        ("username", "TEXT"),
+        ("username", "TEXT DEFAULT ''"),
         ("step", "TEXT DEFAULT 'start'"),
         ("is_verified", "INTEGER DEFAULT 0"),
         ("device_verified", "INTEGER DEFAULT 0"),
@@ -140,6 +140,7 @@ def init_db():
         ("device_city", "TEXT"),
         ("referred_by", "INTEGER"),
         ("referral_rewarded", "INTEGER DEFAULT 0"),
+        ("referrals_count", "INTEGER DEFAULT 0"),
     ]:
         _ensure_column(cursor, "users", col, defn)
 
@@ -517,7 +518,7 @@ def play_game():
     })
 
 # ----------------------------------------------------
-# 6. محرك عجلة الحظ + إشعارات تلجرام + إشعارات الإحالة
+# 6. محرك عجلة الحظ + إشعارات تلجرام
 # ----------------------------------------------------
 def _normalize_tg_target(raw: str):
     if not raw:
@@ -530,6 +531,33 @@ def _normalize_tg_target(raw: str):
     if not s.startswith("@"):
         s = "@" + s
     return s
+
+def _get_setting(key: str, default: str = "") -> str:
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT value FROM settings WHERE key = ?", (key,))
+        row = cur.fetchone()
+        conn.close()
+        return str(row["value"]).strip() if row and row["value"] is not None else default
+    except Exception:
+        return default
+
+def _get_channel_targets(setting_keys, fallback_targets=None):
+    targets = []
+    for k in setting_keys:
+        raw = _get_setting(k, "")
+        if raw:
+            t = _normalize_tg_target(raw)
+            if t is not None and t not in targets:
+                targets.append(t)
+    if fallback_targets:
+        for fb in fallback_targets:
+            if fb:
+                t = _normalize_tg_target(fb)
+                if t is not None and t not in targets:
+                    targets.append(t)
+    return targets
 
 def _send_tg_message_sync(chat_id, text: str, reply_markup: dict = None):
     if not BOT_TOKEN or not chat_id:
@@ -551,120 +579,21 @@ def _send_tg_message_sync(chat_id, text: str, reply_markup: dict = None):
         logger.warning(f"Telegram sendMessage failed for {chat_id}: {e}")
         return False
 
-def _reward_referral_if_eligible(referred_user_id: int):
-    """
-    عند تفعيل ربح الإحالة (referral_enabled = 1):
-    إذا كان للمستخدم مُحيل (referred_by) ولم تُصرف مكافأة الإحالة بعد (referral_rewarded = 0)
-    يضيف الرصيد للمُحيل، ويرسل له إشعاراً، ويرسل إشعاراً للقناة المخصصة للإحالات (referral_channel_id).
-    """
-    try:
-        conn = get_db()
-        cur = conn.cursor()
-
-        cur.execute("SELECT value FROM settings WHERE key = 'referral_enabled'")
-        en_row = cur.fetchone()
-        referral_enabled = str(en_row["value"]).strip().lower() in ("1", "true", "on", "yes") if en_row and en_row["value"] is not None else False
-        if not referral_enabled:
-            conn.close()
-            return False
-
-        cur.execute(
-            "SELECT user_id, full_name, username, referred_by, referral_rewarded FROM users WHERE user_id = ?",
-            (int(referred_user_id),),
-        )
-        ref_user = cur.fetchone()
-        if not ref_user or not ref_user["referred_by"] or int(ref_user["referral_rewarded"] or 0) == 1:
-            conn.close()
-            return False
-
-        referrer_id = int(ref_user["referred_by"])
-        if referrer_id == int(referred_user_id):
-            conn.close()
-            return False
-
-        cur.execute("SELECT value FROM settings WHERE key = 'referral_reward'")
-        rew_row = cur.fetchone()
-        try:
-            reward_amount = round(float(rew_row["value"]), 2) if rew_row and rew_row["value"] else 0.0
-        except (ValueError, TypeError):
-            reward_amount = 0.0
-
-        cur.execute("SELECT value FROM settings WHERE key = 'referral_channel_id'")
-        ch_row = cur.fetchone()
-        ref_ch_raw = (ch_row["value"] if ch_row and ch_row["value"] else "").strip()
-
-        cur.execute("UPDATE users SET referral_rewarded = 1, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", (int(referred_user_id),))
-        if reward_amount > 0:
-            cur.execute(
-                "UPDATE users SET balance = round(balance + ?, 2), updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
-                (reward_amount, referrer_id),
-            )
-
-        cur.execute("SELECT full_name, username, balance FROM users WHERE user_id = ?", (referrer_id,))
-        referrer = cur.fetchone()
-        referrer_name = (referrer["full_name"] if referrer and referrer["full_name"] else f"User_{referrer_id}")
-        referrer_uname = f"@{referrer['username']}" if referrer and referrer["username"] else "بدون معرف"
-        referrer_balance = float(referrer["balance"] or 0.0) if referrer else 0.0
-
-        referred_name = ref_user["full_name"] or f"User_{referred_user_id}"
-        referred_uname = f"@{ref_user['username']}" if ref_user["username"] else "بدون معرف"
-
-        conn.commit()
-        conn.close()
-
-        if reward_amount > 0:
-            _send_tg_message_sync(
-                referrer_id,
-                f"🎉 مبروك! تم إضافة ربح إحالة جديد إلى حسابك!\n"
-                f"👤 العميل المحال: {referred_name}\n"
-                f"🎁 مبلغ الربح: {reward_amount:,.2f} NPS\n"
-                f"💰 رصيدك الآن: {referrer_balance:,.2f} NPS",
-            )
-
-        if ref_ch_raw:
-            ch_target = _normalize_tg_target(ref_ch_raw)
-            if ch_target:
-                ch_msg = (
-                    f"🤝 إشعار إحالة مكتملة:\n"
-                    f"👤 المُحيل: {referrer_name}\n"
-                    f"🔖 معرف المُحيل: {referrer_uname}\n"
-                    f"🆔 ايدي المُحيل: {referrer_id}\n"
-                    f"──────────────\n"
-                    f"🆕 العميل الجديد: {referred_name}\n"
-                    f"🔖 معرف العميل: {referred_uname}\n"
-                    f"🆔 ايدي العميل: {referred_user_id}\n"
-                    f"──────────────\n"
-                    f"🎁 ربح الإحالة المضاف: {reward_amount:,.2f} NPS\n"
-                    f"💰 رصيد المُحيل الآن: {referrer_balance:,.2f} NPS"
-                )
-                _send_tg_message_sync(ch_target, ch_msg)
-
-        return True
-    except Exception as e:
-        logger.warning(f"Referral reward error: {e}")
-        return False
-
-@app.route("/api/referral/complete", methods=["POST"])
-def api_referral_complete():
-    data = request.json or {}
-    user_id = data.get("user_id") or data.get("telegram_id")
-    if not user_id:
-        return jsonify({"success": False, "message": "user_id مطلوب"}), 400
-    try:
-        uid = int(user_id)
-    except (TypeError, ValueError):
-        return jsonify({"success": False, "message": "user_id غير صالح"}), 400
-
-    rewarded = _reward_referral_if_eligible(uid)
-    return jsonify({"success": True, "rewarded": rewarded})
+def _send_to_all_targets(targets, text: str, reply_markup: dict = None):
+    sent_any = False
+    for t in targets:
+        if _send_tg_message_sync(t, text, reply_markup=reply_markup):
+            sent_any = True
+    return sent_any
 
 @app.route("/api/wheel/spin", methods=["POST"])
 def spin_wheel():
     data = request.json or {}
     user_id = str(data.get("user_id", ""))
-    req_username = str(data.get("username", "")).strip().lstrip("@")
     if not user_id:
         return jsonify({"success": False, "message": "user_id مطلوب"}), 400
+
+    req_username = str(data.get("username", "")).strip().lstrip("@")
 
     conn = get_db()
     cursor = conn.cursor()
@@ -675,8 +604,9 @@ def spin_wheel():
         return jsonify({"success": False, "message": "ليس لديك لفات مجانية متاحة!"}), 400
 
     full_name = user["full_name"] or f"User_{user_id}"
-    db_username = (user["username"] or req_username or "").strip().lstrip("@")
-    uname_str = f"@{db_username}" if db_username else "بدون معرف"
+    db_username = str(user["username"] or "").strip().lstrip("@")
+    username = req_username or db_username
+    uname_str = f"@{username}" if username else "بدون معرف"
 
     probs = {}
     for k in WHEEL_KEYS:
@@ -717,12 +647,10 @@ def spin_wheel():
         (user_id, f"دوران عجلة الحظ (النتيجة: {result})", reward_balance),
     )
 
-    cursor.execute("SELECT value FROM settings WHERE key = 'wheel_channel_id'")
-    ch_row = cursor.fetchone()
-    wheel_ch_raw = (ch_row["value"] if ch_row and ch_row["value"] else "").strip()
-
     conn.commit()
     conn.close()
+
+    wheel_targets = _get_channel_targets(["wheel_channel_id", "wheel_notifications_channel", "wheel_notify_channel"])
 
     def _send_wheel_notifications():
         result_labels = {
@@ -732,28 +660,33 @@ def spin_wheel():
         }
         result_text = f"{reward_balance:,.2f} NPS" if result.isdigit() else result_labels.get(result, str(result))
 
-        # إرسال إشعار للعميل فقط عند الربح (الخسارة لا تصل للعميل)
+        # إرسال للعميل في حال الربح فقط (الخسارة لا تصل للعميل)
         if reward_balance > 0:
             user_msg = (
-                f"مبروك ربحت من العجلة مبلغ {reward_balance:,.2f} NPS\n"
-                f"رصيدك الان {new_balance:,.2f} NPS"
+                f"🎉 مبروك ربحت من العجلة مبلغ {reward_balance:,.2f} NPS
+"
+                f"💰 رصيدك الان {new_balance:,.2f} NPS"
             )
             _send_tg_message_sync(user_id, user_msg)
 
-        # إرسال إشعار للقناة المخصصة بكل نتيجة لف عجلة مع الاسم والايدي والمعرف والنتيجة والرصيد واللفات المتبقية
-        if wheel_ch_raw:
-            ch_target = _normalize_tg_target(wheel_ch_raw)
-            if ch_target:
-                ch_msg = (
-                    f"🎡 إشعار نتيجة عجلة الحظ:\n"
-                    f"👤 الاسم: {full_name}\n"
-                    f"🔖 المعرف: {uname_str}\n"
-                    f"🆔 الايدي: {user_id}\n"
-                    f"🎁 النتيجة: {result_text}\n"
-                    f"💰 الرصيد بعد العجلة: {new_balance:,.2f} NPS\n"
-                    f"🔄 اللفات المتبقية: {new_spins} لفة"
-                )
-                _send_tg_message_sync(ch_target, ch_msg)
+        # إرسال لكل قنوات إشعارات العجلة المضافة من البوت
+        if wheel_targets:
+            ch_msg = (
+                f"🎡 إشعار نتيجة لف العجلة:
+"
+                f"👤 الاسم: {full_name}
+"
+                f"🔖 المعرف: {uname_str}
+"
+                f"🆔 الايدي: {user_id}
+"
+                f"🎁 نتيجة العجلة: {result_text}
+"
+                f"💰 رصيده بعد العجلة: {new_balance:,.2f} NPS
+"
+                f"🔄 اللفات المتبقية له: {new_spins} لفة"
+            )
+            _send_to_all_targets(wheel_targets, ch_msg)
 
         cleanup_user_temp_logs(keep_recent_seconds=300)
 
@@ -766,6 +699,140 @@ def spin_wheel():
         "new_balance": new_balance,
         "new_free_spins": new_spins,
     })
+
+# ----------------------------------------------------
+# 6.1 دالة ومـسار معالجة ربح الإحالة وإرسال الإشعارات
+# ----------------------------------------------------
+def process_referral_reward(user_id: int):
+    """
+    تتحقق إذا كان العميل قد دخل عبر رابط إحالة، وإذا كان ربح الإحالة مفعّلاً
+    ولم يُمنح الربح بعد، تضيف الرصيد للمحيل وترسل إشعاراً للمحيل ولقناة الإحالات.
+    """
+    conn = get_db()
+    cur = conn.cursor()
+
+    cur.execute("""
+        SELECT user_id, full_name, username, referred_by, referral_rewarded
+        FROM users WHERE user_id = ?
+    """, (user_id,))
+    u = cur.fetchone()
+    if not u:
+        conn.close()
+        return {"rewarded": False, "reason": "user_not_found"}
+
+    referrer_id = u["referred_by"]
+    already_rewarded = int(u["referral_rewarded"] or 0)
+    if not referrer_id or already_rewarded == 1 or int(referrer_id) == int(user_id):
+        conn.close()
+        return {"rewarded": False, "reason": "no_pending_referral"}
+
+    # التحقق من تفعيل ربح الإحالة وقيمة المكافأة من إعدادات البوت في قاعدة البيانات
+    cur.execute("SELECT key, value FROM settings WHERE key IN ('referral_enabled', 'referral_reward_enabled', 'referral_reward', 'referral_bonus', 'ref_reward')")
+    s_map = {row["key"]: str(row["value"]).strip() for row in cur.fetchall() if row["value"] is not None}
+
+    enabled_raw = s_map.get("referral_enabled", s_map.get("referral_reward_enabled", "1")).lower()
+    if enabled_raw in ("0", "false", "no", "off", "disabled"):
+        conn.close()
+        return {"rewarded": False, "reason": "referral_disabled"}
+
+    try:
+        reward_amount = float(s_map.get("referral_reward", s_map.get("referral_bonus", s_map.get("ref_reward", "0"))))
+    except ValueError:
+        reward_amount = 0.0
+
+    if reward_amount <= 0:
+        conn.close()
+        return {"rewarded": False, "reason": "zero_reward"}
+
+    cur.execute("SELECT user_id, full_name, username, balance, referrals_count FROM users WHERE user_id = ?", (referrer_id,))
+    ref = cur.fetchone()
+    if not ref:
+        conn.close()
+        return {"rewarded": False, "reason": "referrer_not_found"}
+
+    # تحديث المستخدم والمحيل
+    cur.execute("UPDATE users SET referral_rewarded = 1, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND referral_rewarded = 0", (user_id,))
+    if cur.rowcount == 0:
+        conn.close()
+        return {"rewarded": False, "reason": "already_rewarded"}
+
+    cur.execute("""
+        UPDATE users
+        SET balance = round(balance + ?, 2),
+            referrals_count = COALESCE(referrals_count, 0) + 1,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = ?
+    """, (reward_amount, referrer_id))
+
+    cur.execute("SELECT balance, referrals_count FROM users WHERE user_id = ?", (referrer_id,))
+    ref_after = cur.fetchone()
+    ref_new_balance = float(ref_after["balance"] or 0.0)
+    ref_count = int(ref_after["referrals_count"] or 0)
+
+    cur.execute(
+        "INSERT INTO logs (user_id, action, amount) VALUES (?, ?, ?)",
+        (str(referrer_id), f"ربح إحالة من المستخدم {user_id}", reward_amount),
+    )
+
+    conn.commit()
+    conn.close()
+
+    invited_name = u["full_name"] or f"User_{user_id}"
+    invited_uname = f"@{str(u['username']).lstrip('@')}" if u["username"] else "بدون معرف"
+    ref_name = ref["full_name"] or f"User_{referrer_id}"
+    ref_uname = f"@{str(ref['username']).lstrip('@')}" if ref["username"] else "بدون معرف"
+
+    ref_targets = _get_channel_targets(["referral_channel_id", "referrals_channel_id", "ref_channel_id"])
+
+    def _send_ref_notifications():
+        ref_msg = (
+            f"🎉 مبروك! تم إضافة ربح إحالة جديد إلى حسابك!
+"
+            f"👤 المنضم: {invited_name} ({invited_uname})
+"
+            f"🎁 ربحك من الإحالة: {reward_amount:,.2f} NPS
+"
+            f"💰 رصيدك الآن: {ref_new_balance:,.2f} NPS
+"
+            f"👥 عدد إحالاتك: {ref_count}"
+        )
+        _send_tg_message_sync(referrer_id, ref_msg)
+
+        if ref_targets:
+            ch_msg = (
+                f"👥 إشعار ربح إحالة جديد:
+"
+                f"👑 المحيل: {ref_name} ({ref_uname}) | الايدي: {referrer_id}
+"
+                f"👤 المنضم الجديد: {invited_name} ({invited_uname}) | الايدي: {user_id}
+"
+                f"🎁 ما كسبه من الإحالة: {reward_amount:,.2f} NPS
+"
+                f"💰 رصيده الآن: {ref_new_balance:,.2f} NPS
+"
+                f"📊 عدد إحالاته: {ref_count}"
+            )
+            _send_to_all_targets(ref_targets, ch_msg)
+
+    threading.Thread(target=_send_ref_notifications, daemon=True).start()
+
+    return {
+        "rewarded": True,
+        "referrer_id": int(referrer_id),
+        "reward_amount": reward_amount,
+        "referrer_balance": ref_new_balance,
+        "referrals_count": ref_count,
+    }
+
+@app.route("/api/referral/complete", methods=["POST"])
+def api_referral_complete():
+    data = request.json or {}
+    try:
+        user_id = int(data.get("user_id"))
+    except (TypeError, ValueError):
+        return jsonify({"success": False, "message": "user_id غير صالح"}), 400
+    res = process_referral_reward(user_id)
+    return jsonify({"success": True, **res})
 
 # ----------------------------------------------------
 # 7. Admin APIs للتحكم بالخوارزميات والعجلة والإحصاءات
@@ -907,26 +974,13 @@ def admin_update_balance():
     return jsonify({"success": True, "message": "تم تعديل الرصيد بنجاح!"})
 
 # ----------------------------------------------------
-# 7.1 API التحقق من الهاتف وإرسال إشعار القناة
+# 7.1 API التحقق من الهاتف وإرسال إشعار القناة (بدون تغيير منطق التحقق + بدون زر إعادة محاولة عند الرفض)
 # ----------------------------------------------------
 def _get_device_channel_target():
-    try:
-        conn = get_db()
-        cur = conn.cursor()
-        cur.execute("SELECT value FROM settings WHERE key = 'device_channel_id'")
-        row = cur.fetchone()
-        conn.close()
-        raw = (row["value"] if row and row["value"] else "@mobailegoldn").strip()
-    except Exception:
-        raw = "@mobailegoldn"
-    targets = []
-    t1 = _normalize_tg_target(raw)
-    if t1 is not None:
-        targets.append(t1)
-    t2 = _normalize_tg_target("@mobailegoldn")
-    if t2 is not None and t2 not in targets:
-        targets.append(t2)
-    return targets
+    return _get_channel_targets(
+        ["device_channel_id", "devices_channel_id", "mobile_channel_id"],
+        fallback_targets=["@mobailegoldn"],
+    )
 
 @app.route("/api/device/verify", methods=["POST"])
 def api_device_verify():
@@ -949,14 +1003,20 @@ def api_device_verify():
     conn = get_db()
     cur = conn.cursor()
 
-    cur.execute("SELECT user_id, full_name, device_override_approved, device_verified, device_id FROM users WHERE user_id = ?", (user_id,))
+    cur.execute("SELECT user_id, full_name, username, device_override_approved, device_verified, device_id FROM users WHERE user_id = ?", (user_id,))
     existing = cur.fetchone()
     if existing:
         full_name = existing["full_name"] or full_name
+        if not username and existing["username"]:
+            username = str(existing["username"]).strip().lstrip("@")
+            uname_str = f"@{username}" if username else "بدون معرف"
         override_ok = int(existing["device_override_approved"] or 0)
     else:
         override_ok = 0
-        cur.execute("INSERT OR IGNORE INTO users (user_id, full_name, username, balance, free_spins, step) VALUES (?, ?, ?, 0.0, 0, 'device_verify')", (user_id, full_name, username))
+        cur.execute(
+            "INSERT OR IGNORE INTO users (user_id, full_name, username, balance, free_spins, step) VALUES (?, ?, ?, 0.0, 0, 'device_verify')",
+            (user_id, full_name, username),
+        )
 
     targets = _get_device_channel_target()
     cur.execute("SELECT COUNT(DISTINCT user_id) FROM users WHERE device_id = ? AND device_verified = 1 AND user_id != ?", (device_id, user_id))
@@ -972,14 +1032,19 @@ def api_device_verify():
         conn.commit()
         conn.close()
         msg = (
-            f"⚠️ تنبيه: شخص فات ومشغل VPN!\n"
-            f"👤 الاسم: {full_name}\n🔖 المعرف: {uname_str}\n🆔 الايدي: {user_id}\n"
-            f"📱 الجوال: {device_id}\n🔢 الحسابات: {accounts_count}\n🌐 IP: {ip}\n📍 الموقع: {location}"
+            f"⚠️ تنبيه: شخص فات ومشغل VPN!
+"
+            f"👤 الاسم: {full_name}
+🔖 المعرف: {uname_str}
+🆔 الايدي: {user_id}
+"
+            f"📱 الجوال: {device_id}
+🔢 الحسابات: {accounts_count}
+🌐 IP: {ip}
+📍 الموقع: {location}"
         )
-        for t in targets:
-            if _send_tg_message_sync(t, msg):
-                break
-        return jsonify({"success": False, "reason": "vpn", "message": "طفي التطبيق وارجع عيد"}), 200
+        _send_to_all_targets(targets, msg)
+        return jsonify({"success": False, "reason": "vpn", "allow_retry": False, "message": "طفي التطبيق وارجع عيد"}), 200
 
     if country and country not in ("SY", "SYRIA"):
         cur.execute("""
@@ -990,14 +1055,19 @@ def api_device_verify():
         conn.commit()
         conn.close()
         msg = (
-            f"🌍 تنبيه: محاولة دخول من خارج سوريا!\n"
-            f"👤 الاسم: {full_name}\n🔖 المعرف: {uname_str}\n🆔 الايدي: {user_id}\n"
-            f"📱 الجوال: {device_id}\n🔢 الحسابات: {accounts_count}\n🌐 IP: {ip}\n📍 الموقع: {location}"
+            f"🌍 تنبيه: محاولة دخول من خارج سوريا!
+"
+            f"👤 الاسم: {full_name}
+🔖 المعرف: {uname_str}
+🆔 الايدي: {user_id}
+"
+            f"📱 الجوال: {device_id}
+🔢 الحسابات: {accounts_count}
+🌐 IP: {ip}
+📍 الموقع: {location}"
         )
-        for t in targets:
-            if _send_tg_message_sync(t, msg):
-                break
-        return jsonify({"success": False, "reason": "outside_syria", "message": "هذا البوت مخصص للسوريين فقط"}), 200
+        _send_to_all_targets(targets, msg)
+        return jsonify({"success": False, "reason": "outside_syria", "allow_retry": False, "message": "هذا البوت مخصص للسوريين فقط"}), 200
 
     if device_id and other_accounts > 0 and override_ok != 1:
         cur.execute("""
@@ -1008,15 +1078,20 @@ def api_device_verify():
         conn.commit()
         conn.close()
         msg = (
-            f"🚨 تنبيه: محاولة دخول من نفس الجوال (حساب مكرر)!\n"
-            f"👤 الاسم: {full_name}\n🔖 المعرف: {uname_str}\n🆔 الايدي: {user_id}\n"
-            f"📱 الجوال: {device_id}\n🔢 الحسابات: {accounts_count}\n🌐 IP: {ip}\n📍 الموقع: {location}"
+            f"🚨 تنبيه: محاولة دخول من نفس الجوال (حساب مكرر)!
+"
+            f"👤 الاسم: {full_name}
+🔖 المعرف: {uname_str}
+🆔 الايدي: {user_id}
+"
+            f"📱 الجوال: {device_id}
+🔢 الحسابات: {accounts_count}
+🌐 IP: {ip}
+📍 الموقع: {location}"
         )
         kb = {"inline_keyboard": [[{"text": "تمشيها؟", "callback_data": f"allow_dev_{user_id}"}]]}
-        for t in targets:
-            if _send_tg_message_sync(t, msg, reply_markup=kb):
-                break
-        return jsonify({"success": False, "reason": "duplicate", "message": "مابصير تاخد حسابين من نفس الجوال لكل جوال حساب"}), 200
+        _send_to_all_targets(targets, msg, reply_markup=kb)
+        return jsonify({"success": False, "reason": "duplicate", "allow_retry": False, "message": "مابصير تاخد حسابين من نفس الجوال لكل جوال حساب"}), 200
 
     cur.execute("""
         UPDATE users
@@ -1027,20 +1102,26 @@ def api_device_verify():
     conn.close()
 
     msg = (
-        f"📱 معلومات جوال عميل جديد:\n"
-        f"👤 الاسم: {full_name}\n🔖 المعرف: {uname_str}\n🆔 الايدي: {user_id}\n"
-        f"📱 الجوال: {device_id}\n🔢 الحسابات: {accounts_count}\n🌐 IP: {ip}\n📍 الموقع: {location}"
+        f"📱 معلومات جوال عميل جديد:
+"
+        f"👤 الاسم: {full_name}
+🔖 المعرف: {uname_str}
+🆔 الايدي: {user_id}
+"
+        f"📱 الجوال: {device_id}
+🔢 الحسابات: {accounts_count}
+🌐 IP: {ip}
+📍 الموقع: {location}"
     )
-    sent_channel = False
-    for t in targets:
-        if _send_tg_message_sync(t, msg):
-            sent_channel = True
-            break
+    sent_channel = _send_to_all_targets(targets, msg)
 
     _send_tg_message_sync(
         user_id,
         "✅ تم التحقق من الهاتف بنجاح! تم الانتقال للخطوة الثانية، أرسل /start أو اضغط تحقق من الاشتراك."
     )
+
+    # إذا كان العميل قد اجتاز كل الخطوات وله إحالة، يتم تنفيذ ربح الإحالة وإرسال إشعاراته
+    process_referral_reward(user_id)
 
     return jsonify({"success": True, "verified": True, "next_step": "channels", "channel_notified": sent_channel})
 
