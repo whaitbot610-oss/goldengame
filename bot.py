@@ -1112,18 +1112,26 @@ def add_log(user_id: int, action: str, amount: float = 0.0):
 # ----------------------------------------------------
 # 6.1 دوال إشعارات فوز العجلة وحساب أرباح الإحالات النشطة
 # ----------------------------------------------------
-async def notify_wheel_result_to_channel(bot, user_id: int, result_text: str):
+async def notify_wheel_result_to_channel(bot, user_id: int, result_text: str, username: str = ""):
     """إرسال نتيجة تدوير العجلة فوراً إلى قناة إشعارات العجلة."""
     try:
         u = get_user(user_id)
         full_name = (u.get("full_name") or "لاعب") if u else "لاعب"
         spins_left = int(u.get("free_spins", 0)) if u else 0
         bal_now = float(u.get("balance", 0.0)) if u else 0.0
+        if not username:
+            try:
+                chat_info = await bot.get_chat(user_id)
+                username = getattr(chat_info, "username", "") or ""
+            except Exception:
+                username = ""
+        uname_str = f"@{username.lstrip('@')}" if username else "بدون معرف"
         ch_msg = (
             f"🎡 **إشعار نتيجة عجلة الحظ:**\n"
             f"✨ ─────────────────── ✨\n"
-            f"👤 **اسم المستخدم:** {full_name}\n"
+            f"👤 **الاسم:** {full_name}\n"
             f"🆔 **ايدي الحساب:** `{user_id}`\n"
+            f"🔖 **المعرف:** {uname_str}\n"
             f"🎁 **نتيجة العجلة:** {result_text}\n"
             f"💰 **الرصيد بعد العجلة:** `{bal_now:,.2f}` NPS\n"
             f"🔄 **اللفات المتبقية:** `{spins_left}` لفة\n"
@@ -1733,12 +1741,16 @@ async def process_referral_on_join(user_id: int, invited_name: str, context: Con
             granted_parts.append(f"`{bal_inc:,.2f}` NPS")
         granted_str = " + ".join(granted_parts) if granted_parts else "تسجيل إحالة بدون مكافأة (موقوف)"
 
+        ref_bal_now = float(ref_user.get("balance", 0.0)) if ref_user else 0.0
+        ref_count_now = int(ref_user.get("referrals_count", 0)) if ref_user else 0
         ch_msg = (
             f"🔗 **إشعار إحالة جديدة (انضمام):**\n"
             f"✨ ─────────────────── ✨\n"
             f"👤 **المُحيل:** `{ref_id}`\n"
             f"🆕 **اللاعب المدعو:** {invited_name} (`{user_id}`)\n"
             f"🎁 **ما تم منحه:** {granted_str}\n"
+            f"💰 **رصيد المُحيل الآن:** `{ref_bal_now:,.2f}` NPS\n"
+            f"👥 **عدد إحالات المُحيل:** `{ref_count_now}`\n"
             f"📅 **الوقت:** `{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}`\n"
             f"✨ ─────────────────── ✨"
         )
@@ -2581,8 +2593,7 @@ async def handle_webapp_data(update: Update, context: ContextTypes.DEFAULT_TYPE)
                 ip, location, device_id, is_duplicate=False, is_vpn=True, accounts_count=acc_cnt_vpn
             )
             await update.message.reply_text(
-                "🚫 طفي التطبيق وارجع عيد (يرجى إغلاق الـ VPN والمحاولة مجدداً).",
-                reply_markup=build_device_verify_keyboard(user.id)
+                "🚫 طفي التطبيق وارجع عيد (يرجى إغلاق الـ VPN والمحاولة مجدداً)."
             )
             return
 
